@@ -1,0 +1,74 @@
+# Root of the uv workspace. Each app/package has its own pyproject.toml;
+# shared tool config (ruff, mypy, pytest) lives here.
+[project]
+name = "viit-workspace"
+version = "0.1.0"
+description = "VIIT Academic Content & Course File Studio (workspace root)"
+requires-python = ">=3.12,<3.13"
+# Installing the root installs every workspace member for local dev and CI.
+dependencies = [
+    "viit-api",
+    "viit-worker",
+    "viit-core",
+    "viit-schemas",
+    "viit-rules",
+    "viit-llm",
+    "viit-documents",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "httpx>=0.28",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["apps/api", "apps/worker", "packages/*"]
+
+[tool.uv.sources]
+viit-core = { workspace = true }
+viit-schemas = { workspace = true }
+viit-rules = { workspace = true }
+viit-llm = { workspace = true }
+viit-documents = { workspace = true }
+viit-api = { workspace = true }
+viit-worker = { workspace = true }
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["apps/web"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "N", "S", "RUF"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101"]
+"evals/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = [
+    "apps/api/src", "apps/worker/src",
+    "packages/core/src", "packages/schemas/src", "packages/rules/src",
+    "packages/llm/src", "packages/documents/src",
+]
+files = ["apps/api", "apps/worker", "packages", "evals"]
+exclude = ["/build/"]
+explicit_package_bases = true
+namespace_packages = true
+
+[[tool.mypy.overrides]]
+module = ["procrastinate.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["apps/api/tests", "apps/worker/tests", "packages"]
+addopts = "-ra --import-mode=importlib"

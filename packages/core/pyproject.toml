@@ -1,0 +1,14 @@
+[project]
+name = "viit-core"
+version = "0.1.0"
+description = "Shared settings, logging, database and storage helpers."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.9",
+    "structlog>=24.4",
+    "psycopg[binary,pool]>=3.2",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"

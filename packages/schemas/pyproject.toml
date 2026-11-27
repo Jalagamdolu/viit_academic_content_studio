@@ -1,0 +1,12 @@
+[project]
+name = "viit-schemas"
+version = "0.1.0"
+description = "Pydantic models shared by API, worker and LLM response schemas."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.9",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"

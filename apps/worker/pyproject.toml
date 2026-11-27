@@ -1,0 +1,17 @@
+[project]
+name = "viit-worker"
+version = "0.1.0"
+description = "Procrastinate worker running LangGraph workflows."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "viit-core",
+    "viit-schemas",
+    "viit-rules",
+    "viit-llm",
+    "viit-documents",
+    "procrastinate>=3.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"

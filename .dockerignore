@@ -1,0 +1,13 @@
+.git
+.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/node_modules
+apps/web/dist
+.env
+.env.*
+!.env.example
+supabase/.temp
+supabase/.branches

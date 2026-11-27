@@ -1,0 +1,1 @@
+-- Local seed data (synthetic only). Empty in Phase 1.

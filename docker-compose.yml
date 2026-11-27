@@ -1,0 +1,65 @@
+# Production-like stack: caddy (web + reverse proxy), api, worker, gotenberg.
+# Postgres/Auth/Storage come from Supabase (local: `npx supabase start` or
+# `npx supabase db start`; staging/production: hosted Supabase, Mumbai).
+name: viit-studio
+
+services:
+  caddy:
+    build:
+      context: .
+      dockerfile: infra/caddy/Dockerfile
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "${CADDY_HTTP_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [edge]
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    networks: [edge]
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - gotenberg
+    restart: unless-stopped
+    networks: [edge, documents]
+
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    # No published ports and an internal-only network: reachable from the worker only,
+    # with no internet access of its own.
+    restart: unless-stopped
+    networks: [documents]
+
+networks:
+  edge: {}
+  documents:
+    internal: true

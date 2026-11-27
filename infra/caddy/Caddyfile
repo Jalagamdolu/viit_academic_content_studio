@@ -1,0 +1,24 @@
+# SITE_ADDRESS: ":80" locally; the real domain in staging/production
+# (Caddy then provisions HTTPS automatically).
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# FastAPI is the only door to the data. /api/health -> api:8000/health
+	handle_path /api/* {
+		reverse_proxy api:8000
+	}
+
+	# Single-page app: unknown paths fall back to index.html.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
