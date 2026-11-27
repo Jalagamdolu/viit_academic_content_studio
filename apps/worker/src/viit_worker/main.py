@@ -21,11 +21,11 @@ async def run() -> None:
     settings = get_settings()
     configure_logging(settings.log_level, json=settings.app_env != "local")
     log = get_logger("viit_worker")
-    if not settings.database_url:
-        log.error("worker.no_database_url")
+    if not settings.worker_database_url:
+        log.error("worker.no_database_url", hint="set WORKER_DATABASE_URL (role worker_app)")
         raise SystemExit(1)
 
-    app = build_app(settings.database_url)
+    app = build_app(settings.worker_database_url)
     async with app.open_async():
         log.info("worker.connected")
         while not await app.check_connection_async():

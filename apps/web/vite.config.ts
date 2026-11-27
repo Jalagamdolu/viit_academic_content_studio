@@ -9,6 +9,8 @@ import { defineConfig } from 'vitest/config'
 const apiTarget = process.env.VITE_DEV_API_TARGET ?? 'http://localhost:8000'
 
 export default defineConfig({
+  // One .env at the repo root; only VITE_* variables reach the browser.
+  envDir: '../..',
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

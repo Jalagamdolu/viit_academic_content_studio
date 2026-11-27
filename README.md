@@ -5,7 +5,7 @@ Visakhapatnam: lesson plans and course files, question papers, lecture material 
 quizzes, and curated course resources, all in VIIT's own formats, with faculty and HoD
 approval at every step.
 
-> **Status: Phase 1 (skeleton).** The services start and the checks pass; no module logic yet.
+> **Status: Phase 2.** Database, roles, sign-in and access control are in place; no module features or AI calls yet.
 > Project rules, architecture and conventions: [CLAUDE.md](CLAUDE.md). Decisions: [docs/adr](docs/adr).
 > Open VIIT questions: [docs/open-questions.md](docs/open-questions.md).
 
@@ -25,14 +25,30 @@ On macOS/Linux use the usual installers (`brew install uv`, `corepack enable pnp
 ## First-time setup
 
 ```powershell
-Copy-Item .env.example .env        # then fill in values; never commit .env
+Copy-Item .env.example .env        # local defaults work as-is; never commit .env
 uv sync                            # Python workspace (all apps and packages)
 cd apps/web; pnpm install; cd ../..
-npx supabase db start              # local Postgres on :54322 with migrations applied
+# Local Supabase: Postgres (:54322) + Auth (:54321). Migrations and seed.sql are applied.
+npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,postgres-meta,supavisor,mailpit,storage-api
+npx supabase status -o env         # copy PUBLISHABLE_KEY into VITE_SUPABASE_PUBLISHABLE_KEY in .env
 ```
 
-`npx supabase db start` starts only Postgres. Use `npx supabase start` when you need
-local Auth and Storage too (Auth is wired up in Phase 2).
+Rebuild the database from migrations at any time with `npx supabase db reset`.
+
+### Test users (local only)
+`supabase/seed.sql` creates synthetic users that sign in with email + password. The shared
+local password is in that file. Google sign-in is for production only (TODO(VIIT) #6).
+
+| Email | Roles |
+|---|---|
+| `faculty_a@viit.test` | faculty, TST-CSE (teaches offering A) |
+| `faculty_b@viit.test` | faculty, TST-ECE (teaches offering B) |
+| `hod_cse@viit.test` | HoD + faculty, TST-CSE |
+| `hod_ece@viit.test` | HoD, TST-ECE |
+| `iqac_1@viit.test` | IQAC |
+| `admin_1@viit.test` | admin |
+| `inactive_1@viit.test` | inactive (API returns 403) |
+| `outsider_1@elsewhere.test` | wrong domain (API returns 403) |
 
 ## Running locally: two ways
 
@@ -40,21 +56,24 @@ local Auth and Storage too (Auth is wired up in Phase 2).
 ```powershell
 docker compose up --build
 ```
-- http://localhost:8080 shows the web app (served by Caddy)
-- http://localhost:8080/api/health returns `{"status":"ok"}` (Caddy strips `/api` and forwards to FastAPI)
-- The worker connects to Postgres via `DATABASE_URL` (`host.docker.internal:54322` by default).
+- http://localhost:8080 shows the web app (served by Caddy). Change the port with `CADDY_HTTP_PORT`.
+- http://localhost:8080/api/health returns `{"status":"ok"}` (Caddy strips `/api` and forwards to FastAPI).
+- The API connects as `api_app` (`DATABASE_URL`) and the worker as `worker_app`
+  (`WORKER_DATABASE_URL`), both via `host.docker.internal:54322`.
 - Gotenberg runs on an internal network that only the worker can reach.
 
 ### B. Day-to-day development (hot reload)
-Run each in its own terminal:
+Run each in its own terminal. Outside Docker, replace `host.docker.internal` with `127.0.0.1`
+in `DATABASE_URL`, `WORKER_DATABASE_URL` and `SUPABASE_URL` (e.g. in your shell environment).
 ```powershell
-# API on :8000 (use localhost in DATABASE_URL when running outside Docker)
-uv run uvicorn viit_api.main:app --reload --port 8000
+# API on :8000. The selector loop is required by psycopg's async driver on Windows.
+uv run uvicorn viit_api.main:app --reload --port 8000 --loop asyncio:SelectorEventLoop
 
 # Worker
 uv run python -m viit_worker.main
 
-# Web on :5173; the Vite proxy sends /api/* to http://localhost:8000
+# Web on :5173; the Vite proxy sends /api/* to http://localhost:8000.
+# Vite reads VITE_* variables from the repo-root .env.
 cd apps/web; pnpm dev
 ```
 Open http://localhost:5173. Set `VITE_DEV_API_TARGET` to point the proxy somewhere else.
@@ -65,10 +84,17 @@ Open http://localhost:5173. Set `VITE_DEV_API_TARGET` to point the proxy somewhe
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy
-uv run pytest
+uv run pytest                      # DB-backed API tests skip if local Supabase is down
+$env:REQUIRE_DB="1"; uv run pytest # ...or fail instead of skipping
 cd apps/web; pnpm lint; pnpm typecheck; pnpm test; pnpm build; cd ../..
-npx supabase test db               # pgTAP, needs `npx supabase db start`
+npx supabase test db               # pgTAP access tests
 ```
+
+## Access control at a glance
+Every request: Supabase JWT (verified against JWKS) → domain + active-profile check → roles
+from `app.user_roles` → `authorize(user, action, resource)` → one transaction as
+`SET LOCAL ROLE authenticated` with the JWT claims, so Postgres RLS enforces the same rules.
+Details: [CLAUDE.md](CLAUDE.md), [docs/database-migrations.md](docs/database-migrations.md).
 
 ## Repository layout
 

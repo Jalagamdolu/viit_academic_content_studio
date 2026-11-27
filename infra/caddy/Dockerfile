@@ -7,9 +7,13 @@ COPY apps/web/package.json apps/web/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY apps/web ./
 ARG VITE_SUPABASE_URL=""
-ARG VITE_SUPABASE_ANON_KEY=""
+ARG VITE_SUPABASE_PUBLISHABLE_KEY=""
+ARG VITE_ENABLE_GOOGLE_SIGNIN="false"
+# Vite reads env from the repo root (envDir: '../..'); in this image the build args are
+# passed as process env instead, which Vite also picks up.
 ENV VITE_SUPABASE_URL=$VITE_SUPABASE_URL \
-    VITE_SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY
+    VITE_SUPABASE_PUBLISHABLE_KEY=$VITE_SUPABASE_PUBLISHABLE_KEY \
+    VITE_ENABLE_GOOGLE_SIGNIN=$VITE_ENABLE_GOOGLE_SIGNIN
 RUN pnpm build
 
 FROM caddy:2-alpine

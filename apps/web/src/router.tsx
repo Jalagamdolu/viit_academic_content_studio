@@ -1,10 +1,21 @@
-import { createBrowserRouter, Navigate } from 'react-router'
+import { createBrowserRouter } from 'react-router'
 
+import { ProtectedRoute } from '@/auth/ProtectedRoute'
+import { AppLayout } from '@/components/AppLayout'
+import { HomePage } from '@/pages/HomePage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
 export const router = createBrowserRouter([
-  { path: '/', element: <Navigate to="/login" replace /> },
   { path: '/login', element: <LoginPage /> },
+  {
+    element: <ProtectedRoute />,
+    children: [
+      {
+        element: <AppLayout />,
+        children: [{ path: '/', element: <HomePage /> }],
+      },
+    ],
+  },
   { path: '*', element: <NotFoundPage /> },
 ])

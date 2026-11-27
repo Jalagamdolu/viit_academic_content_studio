@@ -43,7 +43,7 @@ jobs:
       - run: pnpm build
 
   database:
-    name: Database (migrations + pgTAP)
+    name: Database (migrations, pgTAP, API end-to-end)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -52,3 +52,11 @@ jobs:
           version: 3.4.0
       - run: supabase db start
       - run: supabase test db
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.10"
+      - run: uv sync --frozen
+      # API tests against the seeded database (they skip in the python job, fail here)
+      - run: uv run pytest apps/api/tests
+        env:
+          REQUIRE_DB: "1"

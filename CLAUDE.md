@@ -95,6 +95,16 @@ docs/           ADRs, open questions, migration notes
 - One migration per change: `npx supabase migration new <name>`. Add pgTAP tests in `supabase/tests/` for RLS and grants.
 - Exam data lives only in the `exam` schema and the sealed bucket.
 
+**Auth and access control** (Phase 2)
+- Every route except `/health` takes `ctx: Ctx` (`viit_api.deps`): JWT verified against JWKS,
+  domain checked, profile active, roles loaded from `app.user_roles`, one transaction as the user.
+- Every route calls `authorize(user, action, Resource(...))` (or `authorize_list` + per-row
+  `is_allowed`). New permissions go in the `RULES` table in `viit_api/authz.py` **and** in RLS
+  policies, with a row in `tests/test_authz_matrix.py` and a pgTAP assertion.
+- Every create/update/delete/approve writes `viit_api.audit.audit(...)` in the same transaction.
+- No self-approval anywhere. Status changes only via `app.approvals`.
+- The API connects as `api_app`, the worker as `worker_app`; never `postgres`/`service_role`.
+
 **Web**
 - TypeScript strict; ESLint must pass. Server state via TanStack Query; API calls through `src/lib/api.ts` to `/api/*`.
 - Never query Supabase tables from the browser. Supabase client is for Auth only.
@@ -112,9 +122,11 @@ uv run pytest
 cd apps/web && pnpm install && pnpm lint && pnpm typecheck && pnpm test
 npx supabase db start                    # local Postgres with migrations applied
 npx supabase test db                     # pgTAP
-docker compose up --build                # caddy :8080, api, worker, gotenberg
+docker compose up --build                # caddy :8080 (CADDY_HTTP_PORT), api, worker, gotenberg
+REQUIRE_DB=1 uv run pytest               # include DB-backed API tests (fail if DB is down)
 ```
 
 ## Current phase
-Phase 1 (skeleton) is done: no module logic exists yet. Do not start feature work
-without the project lead's go-ahead.
+Phase 1 (skeleton) and Phase 2 (database, roles, sign-in, access control) are done.
+No module features or AI calls exist yet. Do not start feature work without the
+project lead's go-ahead.

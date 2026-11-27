@@ -10,7 +10,8 @@ services:
       dockerfile: infra/caddy/Dockerfile
       args:
         VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
-        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:-}
+        VITE_ENABLE_GOOGLE_SIGNIN: ${VITE_ENABLE_GOOGLE_SIGNIN:-false}
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     ports:
