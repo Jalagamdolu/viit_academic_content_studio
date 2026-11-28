@@ -1,32 +1,41 @@
 """Response schema for prompt `syllabus_extraction/v1`.
 
-PLACEHOLDER: fields are a first guess and must be checked against real VIIT
-syllabus PDFs before Module 1 work starts (see docs/open-questions.md).
+This is the shape Gemini must return (sent as the SDK response schema, then validated
+with Pydantic). Every field is nullable: the model must return null for anything that is
+not printed in the document. No numeric constraints here on purpose: the rules engine
+(viit_rules.syllabus), not the schema, decides what is acceptable, with exact reasons.
+
+TODO(VIIT): check against real VIIT syllabus PDFs (unit/topic layout, where hours are
+printed, CO numbering, textbook/reference sections) before using real documents.
 """
 
-from pydantic import BaseModel, Field
+from __future__ import annotations
+
+from pydantic import BaseModel
 
 
 class ExtractedTopic(BaseModel):
-    title: str
+    title: str | None = None
+    hours: float | None = None
 
 
 class ExtractedUnit(BaseModel):
-    number: int = Field(ge=1)
-    title: str
-    hours: int | None = Field(default=None, ge=0)
-    topics: list[ExtractedTopic] = Field(default_factory=list)
+    number: int | None = None
+    title: str | None = None
+    hours: float | None = None
+    topics: list[ExtractedTopic] = []
 
 
 class ExtractedCourseOutcome(BaseModel):
-    code: str
-    statement: str
+    code: str | None = None
+    statement: str | None = None
 
 
 class SyllabusExtractionV1(BaseModel):
-    """What Gemini must return for syllabus_extraction v1. Code, not AI, checks the numbers."""
-
     course_code: str | None = None
     course_title: str | None = None
-    units: list[ExtractedUnit] = Field(default_factory=list)
-    course_outcomes: list[ExtractedCourseOutcome] = Field(default_factory=list)
+    total_hours: float | None = None
+    units: list[ExtractedUnit] = []
+    course_outcomes: list[ExtractedCourseOutcome] = []
+    textbooks: list[str] = []
+    references: list[str] = []

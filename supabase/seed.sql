@@ -123,11 +123,15 @@ insert into app.lesson_sessions (lesson_plan_id, session_no, planned_date, perio
   ('1e000000-0000-4000-8000-000000000001', 1, '2027-01-04', 1, 'Synthetic session 1');
 
 -- Offering B (ECE, faculty_b): locked syllabus, approved lesson plan, one output.
-insert into app.syllabus_versions (id, offering_id, version, status, created_by) values
-  ('5a000000-0000-4000-8000-000000000002', 'e0000000-0000-4000-8000-000000000002', 1, 'locked',
-   'a0000000-0000-4000-8000-000000000002');
+-- Built as a draft, then locked (locked versions are immutable, children included).
+insert into app.syllabus_versions (id, offering_id, version, status, created_by, validation_report) values
+  ('5a000000-0000-4000-8000-000000000002', 'e0000000-0000-4000-8000-000000000002', 1, 'draft',
+   'a0000000-0000-4000-8000-000000000002', '{"rules_version": "syllabus-rules-v1", "passed": true, "issues": []}');
 insert into app.units (id, syllabus_version_id, number, title, planned_hours, position) values
   ('0a000000-0000-4000-8000-000000000002', '5a000000-0000-4000-8000-000000000002', 1, 'Synthetic Unit B1', 8, 1);
+update app.syllabus_versions set status = 'locked', confirmed_at = now(),
+  confirmed_by = 'a0000000-0000-4000-8000-000000000002'
+ where id = '5a000000-0000-4000-8000-000000000002';
 insert into app.lesson_plans (id, offering_id, syllabus_version_id, version, status, created_by) values
   ('1e000000-0000-4000-8000-000000000002', 'e0000000-0000-4000-8000-000000000002',
    '5a000000-0000-4000-8000-000000000002', 1, 'approved', 'a0000000-0000-4000-8000-000000000002');

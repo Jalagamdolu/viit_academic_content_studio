@@ -28,12 +28,17 @@ On macOS/Linux use the usual installers (`brew install uv`, `corepack enable pnp
 Copy-Item .env.example .env        # local defaults work as-is; never commit .env
 uv sync                            # Python workspace (all apps and packages)
 cd apps/web; pnpm install; cd ../..
-# Local Supabase: Postgres (:54322) + Auth (:54321). Migrations and seed.sql are applied.
-npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,postgres-meta,supavisor,mailpit,storage-api
-npx supabase status -o env         # copy PUBLISHABLE_KEY into VITE_SUPABASE_PUBLISHABLE_KEY in .env
+# Local Supabase: Postgres (:54322) + Auth + Storage (:54321). Migrations and seed.sql are applied.
+npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,postgres-meta,supavisor,mailpit
+npx supabase status -o env         # copy PUBLISHABLE_KEY -> VITE_SUPABASE_PUBLISHABLE_KEY
+                                   #      SECRET_KEY      -> SUPABASE_STORAGE_KEY (server-side only)
 ```
 
 Rebuild the database from migrations at any time with `npx supabase db reset`.
+
+For syllabus extraction, set `GEMINI_API_KEY` in `.env` (synthetic syllabi only until VIIT
+approves real documents; see [docs/llm.md](docs/llm.md) for models and prices). Without a key
+the job fails with `LLM_NOT_CONFIGURED`; all tests use a fake Gemini client and need no key.
 
 ### Test users (local only)
 `supabase/seed.sql` creates synthetic users that sign in with email + password. The shared
@@ -86,9 +91,19 @@ uv run ruff format --check .
 uv run mypy
 uv run pytest                      # DB-backed API tests skip if local Supabase is down
 $env:REQUIRE_DB="1"; uv run pytest # ...or fail instead of skipping
+# Worker DB tests run the task themselves: `docker compose stop worker` first if the stack is up.
 cd apps/web; pnpm lint; pnpm typecheck; pnpm test; pnpm build; cd ../..
 npx supabase test db               # pgTAP access tests
+uv run python evals/run_eval.py --fake   # eval pipeline self-check (no key)
+uv run python evals/run_eval.py          # real Gemini on the synthetic syllabi
+$env:RUN_LIVE_GEMINI="1"; uv run pytest packages/llm/tests/test_live_gemini.py   # optional live test
 ```
+
+## Syllabus flow (Phase 3)
+Faculty: **Offerings → an offering → drop a PDF/DOCX** → the job goes queued → running →
+done / needs attention → **Review** (units, topics, hours, COs editable; issues shown inline; source
+PDF alongside) → **Save** (rules re-run on the server) → **Confirm syllabus** (only when every error is
+fixed; the version locks). Later changes: **Make changes (new version)**.
 
 ## Access control at a glance
 Every request: Supabase JWT (verified against JWKS) → domain + active-profile check → roles

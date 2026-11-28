@@ -56,7 +56,7 @@ jobs:
         with:
           version: "0.13.10"
       - run: uv sync --frozen
-      # API tests against the seeded database (they skip in the python job, fail here)
-      - run: uv run pytest apps/api/tests
+      # API + worker tests against the seeded database (they skip in the python job, fail here)
+      - run: uv run pytest
         env:
           REQUIRE_DB: "1"

@@ -33,6 +33,26 @@ class Settings(BaseModel):
     supabase_jwt_audience: str = "authenticated"
     allowed_email_domain: str = ""
 
+    # Storage: server-side key, used ONLY for Storage (never for the database).
+    supabase_storage_key: str = ""
+    supabase_public_url: str = ""  # browser-facing Supabase URL for signed links
+    storage_bucket_course_files: str = "course-files"
+    signed_url_ttl_s: int = 300
+
+    # Uploads
+    upload_max_bytes: int = 20 * 1024 * 1024
+    upload_max_pages: int = 60
+
+    # Gemini (paid key only in production, rule 7). Model ids per task; see docs/llm.md.
+    gemini_api_key: str = ""
+    gemini_model_extraction: str = "gemini-3.8-flash"
+    llm_run_token_budget: int = 200_000
+    llm_timeout_s: float = 120.0
+
+    # Worker
+    job_timeout_s: int = 600
+    stalled_after_s: int = 660  # > job_timeout_s
+
     gotenberg_url: str = "http://gotenberg:3000"
     sentry_dsn: str = ""
 
@@ -68,6 +88,18 @@ def load_settings() -> Settings:
         supabase_jwt_issuer=_env("SUPABASE_JWT_ISSUER"),
         supabase_jwt_audience=_env("SUPABASE_JWT_AUDIENCE", "authenticated"),
         allowed_email_domain=_env("ALLOWED_EMAIL_DOMAIN"),
+        supabase_storage_key=_env("SUPABASE_STORAGE_KEY"),
+        supabase_public_url=_env("SUPABASE_PUBLIC_URL"),
+        storage_bucket_course_files=_env("STORAGE_BUCKET_COURSE_FILES", "course-files"),
+        signed_url_ttl_s=int(_env("SIGNED_URL_TTL_S", "300")),
+        upload_max_bytes=int(_env("UPLOAD_MAX_BYTES", str(20 * 1024 * 1024))),
+        upload_max_pages=int(_env("UPLOAD_MAX_PAGES", "60")),
+        gemini_api_key=_env("GEMINI_API_KEY"),
+        gemini_model_extraction=_env("GEMINI_MODEL_EXTRACTION", "gemini-3.8-flash"),
+        llm_run_token_budget=int(_env("LLM_RUN_TOKEN_BUDGET", "200000")),
+        llm_timeout_s=float(_env("LLM_TIMEOUT_S", "120")),
+        job_timeout_s=int(_env("JOB_TIMEOUT_S", "600")),
+        stalled_after_s=int(_env("STALLED_AFTER_S", "660")),
         gotenberg_url=_env("GOTENBERG_URL", "http://gotenberg:3000"),
         sentry_dsn=_env("SENTRY_DSN"),
     )

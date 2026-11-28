@@ -13,6 +13,7 @@ from viit_core.config import get_settings
 from viit_core.logging import configure_logging, get_logger
 
 from viit_worker.app import build_app
+from viit_worker.deps import build_deps, set_deps
 
 SCHEMA_RETRY_SECONDS = 30
 
@@ -26,6 +27,11 @@ async def run() -> None:
         raise SystemExit(1)
 
     app = build_app(settings.worker_database_url)
+    deps = build_deps(settings)
+    await deps.pool.open(wait=False)
+    set_deps(deps)
+    if deps.llm is not None and not settings.gemini_api_key:
+        log.warning("worker.gemini_not_configured", hint="set GEMINI_API_KEY to run extraction")
     async with app.open_async():
         log.info("worker.connected")
         while not await app.check_connection_async():
@@ -36,7 +42,11 @@ async def run() -> None:
             )
             await asyncio.sleep(SCHEMA_RETRY_SECONDS)
         log.info("worker.starting")
-        await app.run_worker_async()
+        try:
+            await app.run_worker_async()
+        finally:
+            set_deps(None)
+            await deps.pool.close()
 
 
 def main() -> None:

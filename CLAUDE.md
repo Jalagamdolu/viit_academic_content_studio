@@ -110,6 +110,9 @@ docs/           ADRs, open questions, migration notes
 - Never query Supabase tables from the browser. Supabase client is for Auth only.
 - UI components from shadcn/ui in `src/components/ui`.
 
+**Files**
+- Uploads are validated by signature (`viit_documents.uploads`), stored under random paths in a private bucket via `viit_core.storage` (server-side key, ADR 0007). Browsers get short-lived signed URLs from the API, owner only.
+
 **Documents**
 - Templates: `packages/documents/templates/<name>/v<N>/`. A layout change is a new version.
 
@@ -127,6 +130,13 @@ REQUIRE_DB=1 uv run pytest               # include DB-backed API tests (fail if 
 ```
 
 ## Current phase
-Phase 1 (skeleton) and Phase 2 (database, roles, sign-in, access control) are done.
-No module features or AI calls exist yet. Do not start feature work without the
-project lead's go-ahead.
+Phase 1 (skeleton), Phase 2 (database, roles, sign-in, access control) and Phase 3
+(syllabus upload -> Gemini extraction -> faculty confirm) are done. Do not start further
+feature work without the project lead's go-ahead.
+
+**The AI feature pattern (follow it for every module):** API authorises + stores the input
+(private bucket, `source_documents`) + queues a job via an `app.enqueue_*` SQL function ->
+worker re-checks access, prepares input, calls `LlmClient.generate` (docs/llm.md), runs
+`viit_rules`, saves a **draft** with the validation report and `llm_call_id` -> UI shows
+issues inline, faculty edit (server re-runs the rules) -> confirm/approve only when rules
+pass -> the version locks; changes create a new version.

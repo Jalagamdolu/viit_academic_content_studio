@@ -1,0 +1,58 @@
+"""Gemini price table (USD per 1M tokens), used to compute ops.llm_calls.cost_usd.
+
+!!! VERIFY AGAINST GOOGLE'S PRICING PAGE BEFORE RELYING ON COSTS !!!
+    https://ai.google.dev/gemini-api/docs/pricing  (paid tier, "Standard")
+Prices below were read from that page on 2026-11-27. Thinking tokens are billed at the
+output rate. PDF (DOCUMENT modality) input is billed at the image rate, which for these
+models equals the input rate. Update this table (and docs/llm.md) when Google changes it.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+
+from viit_llm.errors import LlmError
+
+
+@dataclass(frozen=True)
+class Price:
+    effective_from: date
+    input_per_m: float
+    output_per_m: float  # includes thinking tokens
+
+
+PRICES: dict[str, tuple[Price, ...]] = {
+    # Stable Flash models (newest first). Introductory price until 2026-12-31.
+    "gemini-3.8-flash": (
+        Price(date(2027, 1, 1), 1.50, 7.50),
+        Price(date(2000, 1, 1), 0.75, 3.75),
+    ),
+    "gemini-3.6-flash": (
+        Price(date(2027, 1, 1), 1.50, 7.50),
+        Price(date(2000, 1, 1), 0.75, 3.75),
+    ),
+    # Used only by tests with the fake client.
+    "fake-model": (Price(date(2000, 1, 1), 1.00, 2.00),),
+}
+
+
+def price_for(model: str, on: date) -> Price:
+    if model not in PRICES:
+        raise LlmError(
+            "LLM_NO_PRICE", f"no price for model {model!r}; add it to viit_llm/pricing.py"
+        )
+    for price in PRICES[model]:  # newest first
+        if on >= price.effective_from:
+            return price
+    raise LlmError("LLM_NO_PRICE", f"no price for {model!r} on {on}")
+
+
+def cost_usd(
+    model: str, *, input_tokens: int, output_tokens: int, thinking_tokens: int, on: date
+) -> float:
+    price = price_for(model, on)
+    cost = (
+        input_tokens * price.input_per_m + (output_tokens + thinking_tokens) * price.output_per_m
+    ) / 1_000_000
+    return round(cost, 6)

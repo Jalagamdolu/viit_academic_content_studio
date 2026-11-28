@@ -24,3 +24,6 @@ These details are **not invented** in code. Each has a `TODO(VIIT)` where it mat
 | 18 | Who may release an approved document (HoD only, or also IQAC/Principal)? Release is HoD-only for now | Approvals | To agree |
 | 19 | Who manages PO/PSO lists and calendars: admin only (current) or HoD for their department? | Roles | To agree |
 | 20 | Should the admin (technical owner) be able to read course content for support? Currently no | Roles | To agree |
+| 21 | Syllabus layout: are hours printed per topic, per unit, or only as a total? (Topic hours are required before confirming, so faculty fill them in if not printed) | Module 1 rules | Waiting |
+| 22 | Approval to send real VIIT syllabi to Gemini on the paid key (synthetic data only until then) | Module 1 | Waiting |
+| 23 | After a syllabus is locked, may CO–PO mappings still change (currently: no, a new version is needed)? | Module 1 | To agree |

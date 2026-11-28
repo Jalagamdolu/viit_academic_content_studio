@@ -1,42 +1,272 @@
-"""Single Gemini wrapper. Placeholder: no model call is made in Phase 1.
+"""The single Gemini wrapper. Every AI call in the system goes through `LlmClient.generate`.
 
-Contract for Phase 2:
-    generate(prompt: PromptRef, response_schema: type[BaseModel], *, run_id, sealed=False)
-- uses the Google Gen AI SDK (paid API only in production, rule 7)
-- validates the response against the Pydantic schema; retries on invalid output
-- enforces the per-run token budget (LLM_RUN_TOKEN_BUDGET)
-- writes one `ops.llm_calls` row: model, prompt name, prompt version, tokens, cost, valid
-- sealed=True: never sends text to LangSmith or logs (rule 5)
+What it guarantees
+- Structured output: the Pydantic model is sent as the SDK response schema, then the reply
+  is validated with Pydantic. Invalid output is re-asked once with the validation errors
+  (field paths and messages only); a second failure raises LLM_INVALID_JSON.
+- Transport retries: only on 429 / 5xx / timeouts, exponential backoff with full jitter,
+  honouring the server's retry hint, at most `max_attempts` (4) attempts.
+- Per-run token budget: checked before every call against ops.llm_calls for the workflow;
+  exceeding it raises LLM_BUDGET_EXCEEDED.
+- Reuse cache: a valid stored response for (workflow_id, node, item_key, attempt) is reused,
+  so a job that crashed after the call does not pay for it twice.
+- Logging (rule 6): one ops.llm_calls row per call with model, prompt name and version,
+  tokens, latency, cost, validity, error code, retries, sealed.
+- Sealed calls (exam lane): no prompt or response text is logged or stored, and the
+  reuse cache is not used. Logs never contain document text in any mode.
 """
 
 from __future__ import annotations
 
+import asyncio
+import random
+import time
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
 
+from pydantic import BaseModel, ValidationError
+from viit_core.logging import get_logger
+
+from viit_llm.errors import (
+    LLM_BUDGET_EXCEEDED,
+    LLM_INVALID_JSON,
+    LLM_NOT_CONFIGURED,
+    LLM_REQUEST_REJECTED,
+    LLM_UNAVAILABLE,
+    LlmError,
+    PermanentTransportError,
+    TransientTransportError,
+)
+from viit_llm.pricing import cost_usd
 from viit_llm.prompts import PromptRef
+from viit_llm.store import CallStore, LlmCallRecord
+from viit_llm.transport import FilePart, Transport, TransportResult
+
+log = get_logger("viit_llm")
+
+MAX_ATTEMPTS = 4
+BACKOFF_BASE_S = 1.0
+BACKOFF_CAP_S = 30.0
+RETRY_HINT_CAP_S = 60.0
 
 
 @dataclass(frozen=True)
-class LlmCallRecord:
-    """Shape of one `ops.llm_calls` row (the table arrives in a later migration)."""
-
-    model: str
-    prompt_name: str
-    prompt_version: str
-    input_tokens: int
-    output_tokens: int
-    cost_usd: float
-    valid: bool
+class LlmResult[T: BaseModel]:
+    value: T
+    call_id: int  # ops.llm_calls.id of the call that produced (or originally produced) it
+    reused: bool = False
 
 
-def record_for(prompt: PromptRef, model: str) -> LlmCallRecord:
-    """Start a call record; the prompt name and version are always captured."""
-    return LlmCallRecord(
-        model=model,
-        prompt_name=prompt.name,
-        prompt_version=prompt.version,
-        input_tokens=0,
-        output_tokens=0,
-        cost_usd=0.0,
-        valid=False,
+def _validation_summary(exc: ValidationError, limit: int = 10) -> str:
+    """Field paths and messages only (no input values, so no document text)."""
+    lines = []
+    for err in exc.errors(include_input=False, include_url=False)[:limit]:
+        loc = ".".join(str(p) for p in err["loc"]) or "(root)"
+        lines.append(f"- {loc}: {err['msg']}")
+    return "\n".join(lines)
+
+
+def _repair_prompt(prompt: str, summary: str) -> str:
+    return (
+        f"{prompt}\n\nYour previous reply did not match the required JSON schema:\n{summary}\n"
+        "Reply again with JSON that matches the schema exactly. Use null for anything that "
+        "is not in the document."
     )
+
+
+class LlmClient:
+    def __init__(
+        self,
+        *,
+        transport: Transport | None,
+        store: CallStore,
+        run_token_budget: int,
+        max_attempts: int = MAX_ATTEMPTS,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        rng: random.Random | None = None,
+        today: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._transport = transport
+        self._store = store
+        self._budget = run_token_budget
+        self._max_attempts = max_attempts
+        self._sleep = sleep
+        self._rng = rng or random.Random()  # noqa: S311 - jitter, not security
+        self._today = today
+
+    async def generate[T: BaseModel](
+        self,
+        prompt_ref: PromptRef,
+        inputs: Mapping[str, str],
+        response_schema: type[T],
+        *,
+        model: str,
+        workflow_id: UUID,
+        node: str,
+        item_key: str = "",
+        attempt: int = 1,
+        sealed: bool = False,
+        files: Sequence[FilePart] | None = None,
+    ) -> LlmResult[T]:
+        """Return a validated `response_schema` instance or raise LlmError."""
+        ctx = {
+            "workflow_id": str(workflow_id),
+            "node": node,
+            "prompt": prompt_ref.name,
+            "prompt_version": prompt_ref.version,
+            "model": model,
+            "sealed": sealed,
+        }
+        if not sealed:
+            cached = await self._store.find_reusable(workflow_id, node, item_key, attempt)
+            if cached is not None:
+                try:
+                    value = response_schema.model_validate(cached.response)
+                except ValidationError:
+                    value = None
+                if value is not None:
+                    log.info("llm.reused", call_id=cached.id, **ctx)
+                    return LlmResult(value=value, call_id=cached.id, reused=True)
+
+        if self._transport is None or not model:
+            raise LlmError(LLM_NOT_CONFIGURED, "no Gemini API key or model configured")
+
+        prompt = prompt_ref.render(inputs)
+        files = list(files or [])
+
+        def base_record(**kw: Any) -> LlmCallRecord:
+            return LlmCallRecord(
+                workflow_id=workflow_id,
+                node=node,
+                item_key=item_key,
+                attempt=attempt,
+                model=model,
+                prompt_name=prompt_ref.name,
+                prompt_version=prompt_ref.version,
+                sealed=sealed,
+                **kw,
+            )
+
+        last_summary: str | None = None
+        for ask in (1, 2):  # first ask, then at most one re-ask on invalid output
+            used = await self._store.tokens_used(workflow_id)
+            if used >= self._budget:
+                await self._store.record(base_record(error_code=LLM_BUDGET_EXCEEDED))
+                log.warning("llm.budget_exceeded", used=used, budget=self._budget, **ctx)
+                raise LlmError(LLM_BUDGET_EXCEEDED, f"{used} of {self._budget} tokens used")
+
+            text = prompt if last_summary is None else _repair_prompt(prompt, last_summary)
+            started = time.perf_counter()
+            result, retries = await self._call_with_retries(
+                model=model,
+                prompt=text,
+                files=files,
+                schema=response_schema,
+                record=base_record,
+                ctx=ctx,
+            )
+            latency_ms = int((time.perf_counter() - started) * 1000)
+            u = result.usage
+            cost = cost_usd(
+                model,
+                input_tokens=u.input_tokens,
+                output_tokens=u.output_tokens,
+                thinking_tokens=u.thinking_tokens,
+                on=self._today().date(),
+            )
+            try:
+                value = response_schema.model_validate_json(result.text)
+            except ValidationError as exc:
+                last_summary = _validation_summary(exc)
+                await self._store.record(
+                    base_record(
+                        input_tokens=u.input_tokens,
+                        output_tokens=u.output_tokens,
+                        thinking_tokens=u.thinking_tokens,
+                        latency_ms=latency_ms,
+                        cost_usd=cost,
+                        schema_valid=False,
+                        error_code=LLM_INVALID_JSON,
+                        retry_count=retries,
+                    )
+                )
+                log.warning(
+                    "llm.invalid_output",
+                    ask=ask,
+                    errors=len(exc.errors()),
+                    input_tokens=u.input_tokens,
+                    output_tokens=u.output_tokens,
+                    **ctx,
+                )
+                continue
+            call_id = await self._store.record(
+                base_record(
+                    input_tokens=u.input_tokens,
+                    output_tokens=u.output_tokens,
+                    thinking_tokens=u.thinking_tokens,
+                    latency_ms=latency_ms,
+                    cost_usd=cost,
+                    schema_valid=True,
+                    retry_count=retries,
+                    response=None if sealed else value.model_dump(mode="json"),
+                )
+            )
+            log.info(
+                "llm.call",
+                call_id=call_id,
+                ask=ask,
+                retries=retries,
+                latency_ms=latency_ms,
+                input_tokens=u.input_tokens,
+                output_tokens=u.output_tokens,
+                thinking_tokens=u.thinking_tokens,
+                cost_usd=cost,
+                valid=True,
+                **ctx,
+            )
+            return LlmResult(value=value, call_id=call_id)
+
+        raise LlmError(LLM_INVALID_JSON, "the model returned invalid output twice")
+
+    async def _call_with_retries(
+        self,
+        *,
+        model: str,
+        prompt: str,
+        files: Sequence[FilePart],
+        schema: type[BaseModel],
+        record: Callable[..., LlmCallRecord],
+        ctx: dict[str, Any],
+    ) -> tuple[TransportResult, int]:
+        if self._transport is None:  # pragma: no cover - checked in generate()
+            raise LlmError(LLM_NOT_CONFIGURED)
+        for n in range(1, self._max_attempts + 1):
+            try:
+                result = await self._transport.generate(
+                    model=model, prompt=prompt, files=files, response_schema=schema
+                )
+                return result, n - 1
+            except TransientTransportError as exc:
+                if n == self._max_attempts:
+                    await self._store.record(record(error_code=LLM_UNAVAILABLE, retry_count=n - 1))
+                    log.warning("llm.unavailable", status=exc.status, attempts=n, **ctx)
+                    raise LlmError(
+                        LLM_UNAVAILABLE, f"status {exc.status}", transient=True
+                    ) from None
+                delay = self._backoff(n, exc.retry_after_s)
+                log.info("llm.retry", status=exc.status, attempt=n, delay_s=round(delay, 2), **ctx)
+                await self._sleep(delay)
+            except PermanentTransportError as exc:
+                await self._store.record(record(error_code=LLM_REQUEST_REJECTED, retry_count=n - 1))
+                log.warning("llm.rejected", status=exc.status, **ctx)
+                raise LlmError(LLM_REQUEST_REJECTED, f"status {exc.status}") from None
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def _backoff(self, attempt: int, retry_after_s: float | None) -> float:
+        if retry_after_s is not None:
+            return min(retry_after_s, RETRY_HINT_CAP_S) + self._rng.uniform(0, 1)
+        ceiling = min(BACKOFF_CAP_S, BACKOFF_BASE_S * 2 ** (attempt - 1))
+        return self._rng.uniform(0, ceiling)  # full jitter

@@ -44,7 +44,7 @@ select lives_ok($$insert into ops.llm_calls (model, prompt_name, prompt_version,
 select lives_ok($$insert into ops.audit_log (actor_kind, action) values ('worker', 'test.worker')$$, 'worker writes audit rows');
 select throws_ok($$insert into ops.audit_log (actor_kind, action) values ('user', 'forged')$$, '42501', null,
   'worker cannot write audit rows as a user');
-select is((select count(*)::int from procrastinate.procrastinate_jobs), 0, 'worker reads the job queue');
+select lives_ok($$select count(*) from procrastinate.procrastinate_jobs$$, 'worker reads the job queue');
 select throws_ok($$select * from exam.nonexistent$$, '42501', null, 'worker has no access to exam schema');
 reset role;
 

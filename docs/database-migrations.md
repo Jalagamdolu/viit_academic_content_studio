@@ -19,6 +19,8 @@ npx supabase test db                # pgTAP (supabase/tests/database)
 | `20261128000400_db_roles_and_grants.sql` | `api_app`, `worker_app`, `worker_exam`; schema and table grants |
 | `20261128000500_rls_policies.sql` | helper functions + RLS policies for every table |
 | `20261128000600_procrastinate_schema.sql` | Procrastinate queue in the `procrastinate` schema |
+| `20261129000100_hod_separation_of_duties.sql` | content writes = assigned faculty only; HoD read/review; `last_edited_by`, `edited_by[]`; editors cannot approve; job visibility |
+| `20261129000200_syllabus_extraction.sql` | `course-files` bucket; source-document and syllabus-version columns; locked versions immutable; `llm_calls` reuse columns; job statuses; `app.enqueue_syllabus_extract()` |
 
 ## Procrastinate schema (done)
 The migration was generated with:

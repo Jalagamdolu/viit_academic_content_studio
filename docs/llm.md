@@ -1,0 +1,55 @@
+# LLM calls (Gemini)
+
+Every AI call goes through `packages/llm/src/viit_llm/llm.py` (`LlmClient.generate`). Nothing
+else in the codebase may import the Google Gen AI SDK.
+
+```python
+result = await llm.generate(
+    PromptRef("syllabus_extraction", "v1"),  # prompts/<task>/v<N>.md
+    {},  # {{placeholders}} for the prompt
+    SyllabusExtractionV1,  # Pydantic response schema (viit_schemas.llm)
+    model=settings.gemini_model_extraction,  # one model id per task, from config
+    workflow_id=execution_id,  # ops.workflow_executions.id
+    node="syllabus_extract",
+    item_key=str(source_document_id),  # what this call is about (for the reuse cache)
+    attempt=1,  # logical attempt (e.g. repair loop), not transport retries
+    sealed=False,  # True for the exam lane
+    files=[FilePart(pdf_bytes, "application/pdf")],
+)
+result.value  # validated SyllabusExtractionV1
+result.call_id  # ops.llm_calls.id
+```
+
+## Guarantees
+| Concern | Behaviour |
+|---|---|
+| Output | SDK response schema + Pydantic validation. Invalid → re-ask once with the validation errors (paths and messages only, never input values) → else `LLM_INVALID_JSON`. |
+| Retries | Only 429 / 5xx / timeouts. Exponential backoff with full jitter (1 s, 2 s, 4 s… capped at 30 s); a server `RetryInfo.retryDelay` hint is honoured (capped at 60 s). Max 4 attempts → `LLM_UNAVAILABLE` (transient: the job may retry). Other 4xx → `LLM_REQUEST_REJECTED`, no retry. |
+| Budget | Before each call, tokens already used by the workflow (`ops.llm_calls`) are compared with `LLM_RUN_TOKEN_BUDGET` → `LLM_BUDGET_EXCEEDED`. |
+| Reuse | A valid stored response for (workflow_id, node, item_key, attempt) is reused, so a job retried after a crash does not call (or pay) twice. |
+| Logging | One `ops.llm_calls` row per call: model, prompt name/version, input/output/thinking tokens, latency, cost, schema_valid, error_code, retry_count, sealed. Logs carry ids and counts only. |
+| Sealed | `sealed=True`: no prompt/response text in logs, no stored response (DB constraint), no reuse, no tracing. |
+
+## Models and prices
+- Model ids come from config, one per task: `GEMINI_MODEL_EXTRACTION` (default `gemini-3.8-flash`).
+  Always a **stable** id, never `-preview` / `-exp`.
+- **Check model names:** https://ai.google.dev/gemini-api/docs/models (look for the "Stable" badge).
+- **Check prices:** https://ai.google.dev/gemini-api/docs/pricing (paid tier, Standard).
+- Prices live in `packages/llm/src/viit_llm/pricing.py`, dated, newest first. Read on 2026-11-27:
+
+| Model | Input / 1M | Output (incl. thinking) / 1M | From |
+|---|---|---|---|
+| gemini-3.8-flash | $0.75 | $3.75 | until 2026-12-31 |
+| gemini-3.8-flash | $1.50 | $7.50 | 2027-01-01 |
+| gemini-3.6-flash | same as 3.8 | | |
+
+PDF input is billed as DOCUMENT tokens at the image rate (same as the input rate for these models).
+**Re-verify before relying on cost figures**, and update the table when Google changes it.
+Production uses the **paid** key only (rule 7).
+
+## Adding a new AI task
+1. `packages/llm/src/viit_llm/prompts/<task>/v1.md` (header comment with name, version, schema).
+2. Response schema `viit_schemas.llm.<task>.<Task>V1` (all fields nullable; no business limits).
+3. Rules in `viit_rules` decide validity, with exact reasons and paths.
+4. Fake-transport tests with valid / invalid / partial fixtures; an eval in `evals/`.
+5. A new prompt version never edits a released one (ADR 0006).

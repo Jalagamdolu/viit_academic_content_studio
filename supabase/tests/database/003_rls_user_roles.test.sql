@@ -19,7 +19,7 @@ begin
 end;
 $fn$;
 grant execute on function public.affected_rows(text) to authenticated, worker_app;
-select plan(67);
+select plan(68);
 
 -- ================================================================ faculty_a (CSE, teaches A)
 select set_config('request.jwt.claims', :'faculty_a', true);
@@ -29,8 +29,11 @@ select is((select count(*)::int from app.courses), 2, 'faculty_a reads course ca
 select is((select count(*)::int from app.course_offerings), 1, 'faculty_a sees only own offering');
 select is((select count(*)::int from app.course_offerings where id = 'e0000000-0000-4000-8000-000000000002'), 0,
   'faculty_a cannot see faculty_b''s offering');
-select is((select count(*)::int from app.syllabus_versions), 1, 'faculty_a sees own syllabus only');
-select is((select count(*)::int from app.units), 1, 'faculty_a sees own units only');
+select is((select count(*)::int from app.syllabus_versions where offering_id <> 'e0000000-0000-4000-8000-000000000001'), 0,
+  'faculty_a sees own syllabus only');
+select is((select count(*)::int from app.units
+  where app.syllabus_offering_id(syllabus_version_id) <> 'e0000000-0000-4000-8000-000000000001'), 0,
+  'faculty_a sees own units only');
 select is((select count(*)::int from app.lesson_plans), 1, 'faculty_a sees own lesson plan only');
 select is((select count(*)::int from app.lesson_sessions), 1, 'faculty_a sees own sessions only');
 select is((select count(*)::int from app.output_versions), 0, 'faculty_a sees no ECE outputs');
@@ -104,10 +107,19 @@ select set_config('request.jwt.claims', :'iqac_1', true);
 set local role authenticated;
 -- 3 = the 2 seeded offerings + the CSE offering hod_cse created above
 select is((select count(*)::int from app.course_offerings), 3, 'iqac sees all offerings');
-select is((select count(*)::int from app.syllabus_versions), 1, 'iqac sees only the locked syllabus');
-select is((select count(*)::int from app.units), 1, 'iqac sees only units of locked syllabus');
-select is((select count(*)::int from app.topics), 0, 'iqac sees no draft topics');
-select is((select count(*)::int from app.course_outcomes), 0, 'iqac sees no draft COs');
+select is((select count(*)::int from app.syllabus_versions where status not in ('confirmed', 'locked')), 0,
+  'iqac sees only confirmed/locked syllabi');
+select ok((select count(*)::int from app.syllabus_versions where id = '5a000000-0000-4000-8000-000000000002') = 1,
+  'iqac sees the locked syllabus');
+select is((select count(*)::int from app.units
+  where app.syllabus_status_of(syllabus_version_id) not in ('confirmed', 'locked')), 0,
+  'iqac sees only units of final syllabi');
+select is((select count(*)::int from app.topics
+  where app.syllabus_status_of(app.unit_syllabus_version_id(unit_id)) not in ('confirmed', 'locked')), 0,
+  'iqac sees no draft topics');
+select is((select count(*)::int from app.course_outcomes
+  where app.syllabus_status_of(syllabus_version_id) not in ('confirmed', 'locked')), 0,
+  'iqac sees no draft COs');
 select is((select count(*)::int from app.lesson_plans), 1, 'iqac sees only the approved lesson plan');
 select is((select count(*)::int from app.lesson_plans where status = 'draft'), 0, 'iqac sees no draft lesson plans');
 select is((select count(*)::int from app.lesson_sessions), 1, 'iqac sees sessions of approved plan only');

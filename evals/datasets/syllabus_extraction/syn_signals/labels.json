@@ -1,0 +1,100 @@
+{
+  "course_code": "TST201",
+  "course_title": "Signals and Systems (Synthetic)",
+  "total_hours": null,
+  "units": [
+    {
+      "number": 1,
+      "title": "Signals",
+      "hours": null,
+      "topics": [
+        {
+          "title": "Classification of signals",
+          "hours": 4
+        },
+        {
+          "title": "Basic operations",
+          "hours": 4
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Systems",
+      "hours": null,
+      "topics": [
+        {
+          "title": "System properties",
+          "hours": 4
+        },
+        {
+          "title": "LTI systems",
+          "hours": 5
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Fourier Series",
+      "hours": null,
+      "topics": [
+        {
+          "title": "Trigonometric form",
+          "hours": 4
+        },
+        {
+          "title": "Exponential form",
+          "hours": 4
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Fourier Transform",
+      "hours": null,
+      "topics": [
+        {
+          "title": "Properties",
+          "hours": 5
+        },
+        {
+          "title": "Applications",
+          "hours": 4
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Sampling",
+      "hours": null,
+      "topics": [
+        {
+          "title": "Sampling theorem",
+          "hours": 4
+        },
+        {
+          "title": "Aliasing",
+          "hours": 3
+        }
+      ]
+    }
+  ],
+  "course_outcomes": [
+    {
+      "code": "CO1",
+      "statement": "Classify continuous and discrete signals."
+    },
+    {
+      "code": "CO2",
+      "statement": "Determine properties of systems."
+    },
+    {
+      "code": "CO3",
+      "statement": "Represent periodic signals with Fourier series."
+    }
+  ],
+  "textbooks": [],
+  "references": [
+    "D. Teacher, Synthetic Signals, Sample Publishers, 2018."
+  ]
+}

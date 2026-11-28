@@ -20,9 +20,10 @@ from psycopg_pool import AsyncConnectionPool
 from viit_core.config import Settings, get_settings
 from viit_core.db import create_pool
 from viit_core.logging import bind_correlation_id, configure_logging, get_logger
+from viit_core.storage import Storage, SupabaseStorage
 
 from viit_api.auth import TokenVerifier
-from viit_api.routers import courses, departments, health, me, offerings
+from viit_api.routers import courses, departments, health, jobs, me, offerings, syllabus
 
 log = get_logger("viit_api")
 
@@ -50,6 +51,16 @@ def build_pool(settings: Settings) -> AsyncConnectionPool | None:
     )
 
 
+def build_storage(settings: Settings) -> Storage | None:
+    if not (settings.supabase_url and settings.supabase_storage_key):
+        return None
+    return SupabaseStorage(
+        settings.supabase_url,
+        settings.supabase_storage_key,
+        public_url=settings.supabase_public_url,
+    )
+
+
 def build_verifier(settings: Settings) -> TokenVerifier | None:
     if not settings.jwks_url:
         return None
@@ -65,6 +76,7 @@ def create_app(
     *,
     verifier: TokenVerifier | None = None,
     pool: AsyncConnectionPool | None = None,
+    storage: Storage | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level, json=settings.app_env != "local")
@@ -96,6 +108,7 @@ def create_app(
     app.state.settings = settings
     app.state.verifier = verifier if verifier is not None else build_verifier(settings)
     app.state.pool = pool
+    app.state.storage = storage if storage is not None else build_storage(settings)
 
     @app.middleware("http")
     async def correlation_and_access_log(
@@ -135,6 +148,8 @@ def create_app(
     app.include_router(departments.router)
     app.include_router(courses.router)
     app.include_router(offerings.router)
+    app.include_router(syllabus.router)
+    app.include_router(jobs.router)
     return app
 
 

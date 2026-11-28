@@ -1,11 +1,19 @@
-"""Versioned prompts stored as Markdown in `prompts/<task>/v<N>.md`."""
+"""Versioned prompts stored as Markdown in `prompts/<task>/v<N>.md`.
+
+A leading HTML comment (`<!-- ... -->`) is metadata for humans and is not sent to the
+model. `{{name}}` placeholders are filled from `inputs`; unknown placeholders are errors.
+"""
 
 from __future__ import annotations
 
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 PROMPTS_DIR = Path(__file__).resolve().parent
+_HEADER = re.compile(r"\A\s*<!--.*?-->\s*", re.S)
+_PLACEHOLDER = re.compile(r"\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}")
 
 
 @dataclass(frozen=True)
@@ -21,3 +29,17 @@ class PromptRef:
 
     def load(self) -> str:
         return self.path.read_text(encoding="utf-8")
+
+    def render(self, inputs: Mapping[str, str]) -> str:
+        body = _HEADER.sub("", self.load(), count=1)
+
+        def fill(match: re.Match[str]) -> str:
+            key = match.group(1)
+            if key not in inputs:
+                raise KeyError(f"prompt {self.name}/{self.version} needs input {key!r}")
+            return inputs[key]
+
+        return _PLACEHOLDER.sub(fill, body).strip()
+
+
+SYLLABUS_EXTRACTION_V1 = PromptRef("syllabus_extraction", "v1")

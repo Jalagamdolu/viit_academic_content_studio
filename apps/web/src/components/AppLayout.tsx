@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router'
+import { Link, Outlet } from 'react-router'
 
 import { useAuth } from '@/auth/context'
 import { ErrorNotice } from '@/components/ErrorNotice'
@@ -13,7 +13,14 @@ export function AppLayout() {
   return (
     <div className="min-h-screen">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-3">
-        <span className="font-semibold">VIIT Academic Content Studio</span>
+        <nav className="flex items-center gap-4">
+          <Link to="/" className="font-semibold">
+            VIIT Academic Content Studio
+          </Link>
+          <Link to="/offerings" className="text-sm underline-offset-4 hover:underline">
+            Offerings
+          </Link>
+        </nav>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span>
             {me.data?.full_name || me.data?.email || session?.user.email}

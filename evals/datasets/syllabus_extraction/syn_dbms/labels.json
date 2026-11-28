@@ -1,0 +1,101 @@
+{
+  "course_code": "TST301",
+  "course_title": "Database Systems (Synthetic)",
+  "total_hours": 48,
+  "units": [
+    {
+      "number": 1,
+      "title": "Introduction to Databases",
+      "hours": 12,
+      "topics": [
+        {
+          "title": "Data models",
+          "hours": null
+        },
+        {
+          "title": "Database architecture",
+          "hours": null
+        },
+        {
+          "title": "ER modelling",
+          "hours": null
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Relational Model and SQL",
+      "hours": 12,
+      "topics": [
+        {
+          "title": "Relational algebra",
+          "hours": null
+        },
+        {
+          "title": "SQL queries",
+          "hours": null
+        },
+        {
+          "title": "Joins and views",
+          "hours": null
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Normalisation",
+      "hours": 12,
+      "topics": [
+        {
+          "title": "Functional dependencies",
+          "hours": null
+        },
+        {
+          "title": "Normal forms",
+          "hours": null
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Transactions",
+      "hours": 12,
+      "topics": [
+        {
+          "title": "ACID properties",
+          "hours": null
+        },
+        {
+          "title": "Concurrency control",
+          "hours": null
+        },
+        {
+          "title": "Recovery",
+          "hours": null
+        }
+      ]
+    }
+  ],
+  "course_outcomes": [
+    {
+      "code": "CO1",
+      "statement": "Model data using entity-relationship diagrams."
+    },
+    {
+      "code": "CO2",
+      "statement": "Write SQL queries for given requirements."
+    },
+    {
+      "code": "CO3",
+      "statement": "Normalise relational schemas."
+    },
+    {
+      "code": "CO4",
+      "statement": "Explain transaction processing and recovery."
+    }
+  ],
+  "textbooks": [
+    "C. Scholar, Synthetic Database Concepts, Example Press, 2021."
+  ],
+  "references": []
+}

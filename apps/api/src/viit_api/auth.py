@@ -10,48 +10,19 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
-from enum import StrEnum
 from typing import Any
-from uuid import UUID
 
 import jwt
 from fastapi import HTTPException, status
+from viit_core.access import Principal, Role, RoleGrant
 
 ALLOWED_ALGORITHMS = ["ES256", "RS256", "EdDSA"]
 
 
-class Role(StrEnum):
-    FACULTY = "faculty"
-    HOD = "hod"
-    IQAC = "iqac"
-    ADMIN = "admin"  # the VIIT technical owner
+# The user model is shared with the worker (viit_core.access); CurrentUser is the API name.
+CurrentUser = Principal
 
-
-@dataclass(frozen=True)
-class RoleGrant:
-    role: Role
-    department_id: UUID | None = None
-
-
-@dataclass(frozen=True)
-class CurrentUser:
-    id: UUID
-    email: str
-    full_name: str = ""
-    grants: frozenset[RoleGrant] = field(default_factory=frozenset)
-
-    @property
-    def roles(self) -> frozenset[Role]:
-        return frozenset(g.role for g in self.grants)
-
-    def has_role(self, role: Role) -> bool:
-        return role in self.roles
-
-    def departments_for(self, role: Role) -> frozenset[UUID]:
-        return frozenset(
-            g.department_id for g in self.grants if g.role == role and g.department_id is not None
-        )
+__all__ = ["CurrentUser", "Role", "RoleGrant", "TokenVerifier", "bearer_token", "email_allowed"]
 
 
 def unauthorized(detail: str = "Not authenticated") -> HTTPException:

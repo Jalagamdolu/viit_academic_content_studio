@@ -9,11 +9,15 @@
 
 export class ApiError extends Error {
   readonly status: number
+  readonly code: string | undefined
+  readonly body: unknown
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string, body?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
+    this.body = body
   }
 }
 
@@ -42,13 +46,24 @@ export function configureApi(overrides: Partial<ApiConfig>): void {
   Object.assign(config, overrides)
 }
 
-async function detailOf(response: Response): Promise<string | undefined> {
-  try {
-    const body = (await response.json()) as { detail?: unknown }
-    return typeof body.detail === 'string' ? body.detail : undefined
-  } catch {
-    return undefined
+type Detail = { message?: string; code?: string } | string | undefined
+
+function parseDetail(body: unknown): { message?: string; code?: string } {
+  const detail = (body as { detail?: Detail } | null)?.detail
+  if (typeof detail === 'string') return { message: detail }
+  if (detail && typeof detail === 'object') return { message: detail.message, code: detail.code }
+  return {}
+}
+
+/** Turn a non-2xx status + parsed body into the right error (and handle 401). */
+function toError(status: number, body: unknown): ApiError {
+  const { message, code } = parseDetail(body)
+  if (status === 401) {
+    config.onUnauthorized()
+    return new ApiError(401, 'Your session has ended. Please sign in again.')
   }
+  if (status === 403) return new ForbiddenError(message)
+  return new ApiError(status, message ?? `Request failed (${status})`, code, body)
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -61,19 +76,50 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
   const response = await config.fetchImpl(`${config.baseUrl}${path}`, { ...init, headers })
-
-  if (response.status === 401) {
-    config.onUnauthorized()
-    throw new ApiError(401, 'Your session has ended. Please sign in again.')
-  }
-  if (response.status === 403) {
-    throw new ForbiddenError((await detailOf(response)) ?? undefined)
-  }
   if (!response.ok) {
-    throw new ApiError(response.status, (await detailOf(response)) ?? `Request failed (${response.status})`)
+    const body: unknown = await response.json().catch(() => null)
+    throw toError(response.status, body)
   }
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
 
 export const apiGet = <T>(path: string) => apiRequest<T>(path)
+
+export const apiSend = <T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) =>
+  apiRequest<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
+/** Upload a file as the raw request body, reporting progress (0-100). */
+export async function apiUpload<T>(
+  path: string,
+  file: File,
+  onProgress: (percent: number) => void,
+): Promise<{ status: number; body: T }> {
+  const token = await config.getAccessToken()
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${config.baseUrl}${path}`)
+    xhr.setRequestHeader('Accept', 'application/json')
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream')
+    xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name))
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100))
+    }
+    xhr.onload = () => {
+      const body = parseJson(xhr.responseText)
+      if (xhr.status >= 200 && xhr.status < 300) resolve({ status: xhr.status, body: body as T })
+      else reject(toError(xhr.status, body))
+    }
+    xhr.onerror = () => reject(new ApiError(0, 'The upload failed. Check your connection.'))
+    xhr.send(file)
+  })
+}

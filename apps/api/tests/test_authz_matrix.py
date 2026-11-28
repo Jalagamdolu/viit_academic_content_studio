@@ -68,6 +68,18 @@ SUBMITTED_BY_HOD = Resource(
     submitted_by=HOD_CSE.id,
     state="submitted",
 )
+HOD_OWN_DRAFT = Resource(Kind.COURSE_CONTENT, department_id=CSE, owner_id=HOD_CSE.id, state="draft")
+EDITED_BY_HOD = Resource(
+    Kind.COURSE_CONTENT,
+    department_id=CSE,
+    owner_id=FACULTY_A.id,
+    created_by=FACULTY_A.id,
+    submitted_by=FACULTY_A.id,
+    edited_by=frozenset({FACULTY_A.id, HOD_CSE.id}),
+    state="submitted",
+)
+JOB_A = Resource(Kind.JOB, department_id=CSE, owner_id=FACULTY_A.id)
+FILE_A = Resource(Kind.SOURCE_FILE, department_id=CSE, owner_id=FACULTY_A.id)
 APPROVED_B = Resource(
     Kind.COURSE_CONTENT, department_id=ECE, owner_id=FACULTY_B.id, state="approved"
 )
@@ -128,7 +140,19 @@ CASES: list[tuple[str, Action, Resource, bool]] = [
     ("faculty_b", A.READ, DRAFT_A, False),
     ("faculty_b", A.UPDATE, DRAFT_A, False),
     ("hod_cse", A.READ, DRAFT_A, True),
+    # separation of duties: department HoD reads and reviews, never edits
+    ("hod_cse", A.CREATE, DRAFT_A, False),
+    ("hod_cse", A.UPDATE, DRAFT_A, False),
+    ("hod_cse", A.DELETE, DRAFT_A, False),
+    ("hod_cse", A.SUBMIT, DRAFT_A, False),
+    ("hod_cse", A.CONFIRM, DRAFT_A, False),
+    ("hod_cse", A.COMMENT, DRAFT_A, True),
+    # ...but writes where they are the assigned faculty
+    ("hod_cse", A.UPDATE, HOD_OWN_DRAFT, True),
+    ("hod_cse", A.CONFIRM, HOD_OWN_DRAFT, True),
     ("hod_ece", A.READ, DRAFT_A, False),
+    ("faculty_a", A.CONFIRM, DRAFT_A, True),
+    ("faculty_b", A.CONFIRM, DRAFT_A, False),
     ("iqac", A.READ, DRAFT_A, False),
     ("iqac", A.READ, APPROVED_B, True),
     ("iqac", A.UPDATE, APPROVED_B, False),
@@ -141,6 +165,8 @@ CASES: list[tuple[str, Action, Resource, bool]] = [
     ("hod_cse", A.RELEASE, SUBMITTED_A, True),
     ("hod_ece", A.APPROVE, SUBMITTED_A, False),
     ("hod_cse", A.APPROVE, SUBMITTED_BY_HOD, False),  # no self-approval
+    ("hod_cse", A.APPROVE, EDITED_BY_HOD, False),  # an editor cannot approve
+    ("hod_cse", A.RELEASE, EDITED_BY_HOD, False),
     ("hod_cse", A.RELEASE, SUBMITTED_BY_HOD, False),
     ("hod_cse", A.REQUEST_CHANGES, SUBMITTED_BY_HOD, False),
     ("admin", A.APPROVE, SUBMITTED_A, False),
@@ -151,6 +177,17 @@ CASES: list[tuple[str, Action, Resource, bool]] = [
     ("iqac", A.READ, OUTPUT_RELEASED_B, True),
     ("hod_cse", A.READ, OUTPUT_RELEASED_B, False),
     ("admin", A.READ, OUTPUT_RELEASED_B, False),
+    # --- jobs: owner and their HoD only
+    ("faculty_a", A.READ, JOB_A, True),
+    ("faculty_b", A.READ, JOB_A, False),
+    ("hod_cse", A.READ, JOB_A, True),
+    ("hod_ece", A.READ, JOB_A, False),
+    ("admin", A.READ, JOB_A, False),
+    ("iqac", A.READ, JOB_A, False),
+    # --- the uploaded file: owner only
+    ("faculty_a", A.READ, FILE_A, True),
+    ("hod_cse", A.READ, FILE_A, False),
+    ("admin", A.READ, FILE_A, False),
     # --- people and audit
     ("admin", A.READ, Resource(Kind.AUDIT_LOG), True),
     ("hod_cse", A.READ, Resource(Kind.AUDIT_LOG), False),
@@ -199,7 +236,16 @@ def test_rule_table_invariants() -> None:
             assert rule.role == Role.HOD and rule.scope == Scope.DEPARTMENT
         # admin never touches course content
         if rule.role == Role.ADMIN:
-            assert rule.kind not in (Kind.COURSE_CONTENT, Kind.OUTPUT)
+            assert rule.kind not in (Kind.COURSE_CONTENT, Kind.OUTPUT, Kind.SOURCE_FILE, Kind.JOB)
+        # HoD department scope never includes content edits
+        if rule.role == Role.HOD and rule.kind == Kind.COURSE_CONTENT:
+            assert rule.action not in (
+                Action.CREATE,
+                Action.UPDATE,
+                Action.DELETE,
+                Action.SUBMIT,
+                Action.CONFIRM,
+            )
 
 
 def test_can_list() -> None:

@@ -1,0 +1,130 @@
+{
+  "course_code": "TST101",
+  "course_title": "Data Structures (Synthetic)",
+  "total_hours": 45,
+  "units": [
+    {
+      "number": 1,
+      "title": "Arrays and Complexity",
+      "hours": 9,
+      "topics": [
+        {
+          "title": "Asymptotic notation",
+          "hours": 3
+        },
+        {
+          "title": "Array operations",
+          "hours": 3
+        },
+        {
+          "title": "Searching",
+          "hours": 3
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Linked Lists",
+      "hours": 9,
+      "topics": [
+        {
+          "title": "Singly linked lists",
+          "hours": 3
+        },
+        {
+          "title": "Doubly linked lists",
+          "hours": 3
+        },
+        {
+          "title": "Circular lists",
+          "hours": 3
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Stacks and Queues",
+      "hours": 9,
+      "topics": [
+        {
+          "title": "Stack operations",
+          "hours": 3
+        },
+        {
+          "title": "Expression evaluation",
+          "hours": 3
+        },
+        {
+          "title": "Queues",
+          "hours": 3
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Trees",
+      "hours": 9,
+      "topics": [
+        {
+          "title": "Binary trees",
+          "hours": 3
+        },
+        {
+          "title": "Binary search trees",
+          "hours": 3
+        },
+        {
+          "title": "Tree traversals",
+          "hours": 3
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Graphs and Hashing",
+      "hours": 9,
+      "topics": [
+        {
+          "title": "Graph representations",
+          "hours": 3
+        },
+        {
+          "title": "BFS and DFS",
+          "hours": 3
+        },
+        {
+          "title": "Hash tables",
+          "hours": 3
+        }
+      ]
+    }
+  ],
+  "course_outcomes": [
+    {
+      "code": "CO1",
+      "statement": "Analyse the time complexity of simple algorithms."
+    },
+    {
+      "code": "CO2",
+      "statement": "Implement list-based data structures."
+    },
+    {
+      "code": "CO3",
+      "statement": "Apply stacks and queues to solve problems."
+    },
+    {
+      "code": "CO4",
+      "statement": "Build and traverse tree structures."
+    },
+    {
+      "code": "CO5",
+      "statement": "Choose graph and hashing techniques for a task."
+    }
+  ],
+  "textbooks": [
+    "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+  ],
+  "references": [
+    "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+  ]
+}

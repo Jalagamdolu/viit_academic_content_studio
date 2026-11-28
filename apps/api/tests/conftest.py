@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 from viit_api.auth import TokenVerifier
 from viit_api.main import create_app
 from viit_core.config import Settings
+from viit_core.storage import InMemoryStorage
 
 if sys.platform == "win32":
     # psycopg's async driver needs the selector event loop on Windows.
@@ -58,6 +59,13 @@ _PRIVATE_KEY = ec.generate_private_key(ec.SECP256R1())
 _JWK = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(_PRIVATE_KEY.public_key()))
 _JWK.update({"kid": KID, "alg": "ES256", "use": "sig"})
 JWK_SET = {"keys": [_JWK]}
+
+# Shared in-memory Storage for API tests (no Supabase Storage needed).
+STORAGE = InMemoryStorage()
+WORKER_TEST_URL = os.environ.get(
+    "TEST_WORKER_DATABASE_URL",
+    "postgresql://worker_app:worker-app-local-only@127.0.0.1:54322/postgres",
+)
 
 
 def make_token(
@@ -104,7 +112,7 @@ def make_verifier() -> TokenVerifier:
 @pytest.fixture
 def unit_client() -> Iterator[TestClient]:
     """App with a real verifier but no database."""
-    app = create_app(make_settings(), verifier=make_verifier())
+    app = create_app(make_settings(), verifier=make_verifier(), storage=STORAGE)
     with TestClient(app) as client:
         yield client
 
@@ -129,7 +137,7 @@ def db_url() -> str:
 @pytest.fixture(scope="session")
 def db_client(db_url: str) -> Iterator[TestClient]:
     """App wired to the seeded local database as api_app."""
-    app = create_app(make_settings(db_url), verifier=make_verifier())
+    app = create_app(make_settings(db_url), verifier=make_verifier(), storage=STORAGE)
     with TestClient(app) as client:
         yield client
 

@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "The single Gemini wrapper: prompts, retries, token budget, call logging."
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "google-genai>=1.0",
     "viit-core",
     "viit-schemas",
 ]

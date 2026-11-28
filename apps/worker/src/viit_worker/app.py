@@ -1,14 +1,19 @@
-"""The Procrastinate app shared by the worker (and, later, the API to defer jobs)."""
+"""The Procrastinate app for the worker.
+
+Queue tables live in the `procrastinate` schema and are created by supabase/migrations
+only (docs/database-migrations.md). Tasks are registered under the `viit:` namespace;
+the API defers them through SQL functions such as app.enqueue_syllabus_extract().
+"""
 
 from __future__ import annotations
 
 import procrastinate
 from viit_core.db import assert_safe_conninfo
 
-# Queue tables live in the `procrastinate` schema (ADR 0003). They are created by
-# supabase/migrations only, never at startup. TODO(phase-2): export the schema SQL
-# into a migration (see docs/database-migrations.md).
+from viit_worker.tasks.syllabus import bp as syllabus_tasks
+
 PROCRASTINATE_SEARCH_PATH = "procrastinate"
+TASK_NAMESPACE = "viit"
 
 
 def build_app(database_url: str) -> procrastinate.App:
@@ -18,7 +23,6 @@ def build_app(database_url: str) -> procrastinate.App:
         conninfo=database_url,
         kwargs={"options": f"-c search_path={PROCRASTINATE_SEARCH_PATH}"},
     )
-    return procrastinate.App(
-        connector=connector,
-        import_paths=["viit_worker.tasks"],
-    )
+    app = procrastinate.App(connector=connector)
+    app.add_tasks_from(syllabus_tasks, namespace=TASK_NAMESPACE)
+    return app
