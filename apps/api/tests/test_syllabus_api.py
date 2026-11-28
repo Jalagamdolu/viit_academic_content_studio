@@ -8,6 +8,7 @@ import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import psycopg
 import pytest
@@ -38,7 +39,7 @@ def upload(
         headers={
             **headers_for(user),
             "Content-Type": mime,
-            "X-Filename": "syllabus.pdf",
+            "Content-Disposition": "attachment; filename*=UTF-8''syllabus.pdf",
             **headers,
         },
     )
@@ -343,3 +344,56 @@ def test_edit_rejects_malformed_content(db_client: TestClient, draft: str) -> No
         f"/syllabus-versions/{draft}/content", headers=headers_for("faculty_a"), json=bad
     )
     assert response.status_code == 422
+
+
+# ---------------------------------------------------------------- follow-ups (Phase 3)
+def test_non_english_filename_is_stored_intact(
+    db_client: TestClient, queued_jobs: list[str]
+) -> None:
+    name = "సిలబస్ - डेटा संरचना.pdf"
+    response = db_client.post(
+        f"/offerings/{OFFERING_A}/syllabus/uploads",
+        content=unique_pdf(),
+        headers={
+            **headers_for("faculty_a"),
+            "Content-Type": PDF_MIME,
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}",
+        },
+    )
+    assert response.status_code == 202
+    queued_jobs.append(response.json()["job_id"])
+    with psycopg.connect(WORKER_TEST_URL) as conn:
+        row = conn.execute(
+            "select original_filename from app.source_documents where id = %s",
+            (response.json()["source_document_id"],),
+        ).fetchone()
+    assert row == (name,)
+
+
+def test_course_code_mismatch_needs_explicit_acknowledgement(
+    db_client: TestClient, draft: str, as_user: Any
+) -> None:
+    fa = headers_for("faculty_a")
+    other_code = {**VALID_CONTENT, "course_code": "TST999"}
+    saved = db_client.put(f"/syllabus-versions/{draft}/content", headers=fa, json=other_code)
+    assert saved.json()["validation_report"]["passed"] is True  # a warning, not an error
+    assert saved.json()["needs_course_code_ack"] is True
+
+    refused = db_client.post(f"/syllabus-versions/{draft}/confirm", headers=fa)
+    assert refused.status_code == 422
+    assert refused.json()["detail"]["code"] == "COURSE_CODE_ACK_REQUIRED"
+
+    ok = db_client.post(
+        f"/syllabus-versions/{draft}/confirm",
+        headers=fa,
+        json={"acknowledge_course_code_mismatch": True},
+    )
+    assert ok.status_code == 200 and ok.json()["status"] == "locked"
+    [details] = as_user(
+        "admin_1",
+        "select details from ops.audit_log "
+        f"where action = 'syllabus.confirm' and entity_id = '{draft}'",
+    )
+    assert details[0]["course_code_mismatch_acknowledged"] is True
+    assert details[0]["document_course_code"] == "TST999"
+    assert details[0]["offering_course_code"] == "TST101"

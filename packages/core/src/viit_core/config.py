@@ -15,6 +15,12 @@ from pydantic import BaseModel
 Environment = Literal["local", "test", "staging", "production"]
 
 
+class LlmTaskConfig(BaseModel):
+    model: str
+    fallback: str | None = None
+    thinking_level: str | None = None
+
+
 class Settings(BaseModel):
     """Typed view of the environment."""
 
@@ -45,16 +51,48 @@ class Settings(BaseModel):
 
     # Gemini (paid key only in production, rule 7). Model ids per task; see docs/llm.md.
     gemini_api_key: str = ""
+    # Per task: primary model, fallback (used when the primary is overloaded), thinking level
+    # (minimal | low | medium | high; "" = model default). See docs/llm.md.
     gemini_model_extraction: str = "gemini-3.8-flash"
+    gemini_model_extraction_fallback: str = "gemini-3.6-flash"
+    gemini_thinking_extraction: str = "minimal"  # evals: 3/3 at minimal (3.8 maps to low)
+    gemini_model_co_po: str = "gemini-3.8-flash"
+    gemini_model_co_po_fallback: str = "gemini-3.6-flash"
+    gemini_thinking_co_po: str = "low"
+    gemini_model_lesson_plan: str = "gemini-3.8-flash"
+    gemini_model_lesson_plan_fallback: str = "gemini-3.6-flash"
+    gemini_thinking_lesson_plan: str = "low"
     llm_run_token_budget: int = 200_000
     llm_timeout_s: float = 120.0
 
     # Worker
+    job_queue: str = "default"  # Procrastinate queue this process uses (tests use their own)
     job_timeout_s: int = 600
     stalled_after_s: int = 660  # > job_timeout_s
 
+    # Module 1 academic settings. TODO(VIIT) #5: attainment method; #24: teaching methods.
+    co_po_averaging_method: str = "mean_nonzero"
+    lesson_methods: tuple[str, ...] = (
+        "Lecture",
+        "Lecture with board work",
+        "Discussion",
+        "Demonstration",
+        "Problem solving",
+        "Flipped classroom",
+        "Quiz",
+        "Revision",
+    )
+
     gotenberg_url: str = "http://gotenberg:3000"
     sentry_dsn: str = ""
+
+    def llm_task(self, task: str) -> LlmTaskConfig:
+        """Model, fallback and thinking level for 'extraction' | 'co_po' | 'lesson_plan'."""
+        return LlmTaskConfig(
+            model=getattr(self, f"gemini_model_{task}"),
+            fallback=getattr(self, f"gemini_model_{task}_fallback") or None,
+            thinking_level=getattr(self, f"gemini_thinking_{task}") or None,
+        )
 
     @property
     def is_production(self) -> bool:
@@ -96,6 +134,20 @@ def load_settings() -> Settings:
         upload_max_pages=int(_env("UPLOAD_MAX_PAGES", "60")),
         gemini_api_key=_env("GEMINI_API_KEY"),
         gemini_model_extraction=_env("GEMINI_MODEL_EXTRACTION", "gemini-3.8-flash"),
+        gemini_model_extraction_fallback=_env(
+            "GEMINI_MODEL_EXTRACTION_FALLBACK", "gemini-3.6-flash"
+        ),
+        gemini_thinking_extraction=_env("GEMINI_THINKING_EXTRACTION", "minimal"),
+        gemini_model_co_po=_env("GEMINI_MODEL_CO_PO", "gemini-3.8-flash"),
+        gemini_model_co_po_fallback=_env("GEMINI_MODEL_CO_PO_FALLBACK", "gemini-3.6-flash"),
+        gemini_thinking_co_po=_env("GEMINI_THINKING_CO_PO", "low"),
+        gemini_model_lesson_plan=_env("GEMINI_MODEL_LESSON_PLAN", "gemini-3.8-flash"),
+        gemini_model_lesson_plan_fallback=_env(
+            "GEMINI_MODEL_LESSON_PLAN_FALLBACK", "gemini-3.6-flash"
+        ),
+        gemini_thinking_lesson_plan=_env("GEMINI_THINKING_LESSON_PLAN", "low"),
+        job_queue=_env("JOB_QUEUE", "default"),
+        co_po_averaging_method=_env("CO_PO_AVERAGING_METHOD", "mean_nonzero"),
         llm_run_token_budget=int(_env("LLM_RUN_TOKEN_BUDGET", "200000")),
         llm_timeout_s=float(_env("LLM_TIMEOUT_S", "120")),
         job_timeout_s=int(_env("JOB_TIMEOUT_S", "600")),

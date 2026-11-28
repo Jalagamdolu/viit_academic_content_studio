@@ -23,11 +23,11 @@ values ('d0c00000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-0000000
 
 select set_config('request.jwt.claims', :'faculty_a', true);
 set local role authenticated;
-select is((select created from app.enqueue_syllabus_extract('d0c00000-0000-4000-8000-000000000001', 'k1')), true,
+select is((select created from app.enqueue_job('viit:syllabus_extract', 'e0000000-0000-4000-8000-000000000001', '{}', 'syllabus_extract:d0c00000', 'k1', 'test_pgtap', 'd0c00000-0000-4000-8000-000000000001')), true,
   'owner faculty can enqueue extraction');
-select is((select created from app.enqueue_syllabus_extract('d0c00000-0000-4000-8000-000000000001', 'k1')), false,
+select is((select created from app.enqueue_job('viit:syllabus_extract', 'e0000000-0000-4000-8000-000000000001', '{}', 'syllabus_extract:d0c00000', 'k1', 'test_pgtap', 'd0c00000-0000-4000-8000-000000000001')), false,
   'same idempotency key returns the existing job');
-select throws_ok($$select * from app.enqueue_syllabus_extract('d0c00000-0000-4000-8000-000000000001', 'k2')$$,
+select throws_ok($$select * from app.enqueue_job('viit:syllabus_extract', 'e0000000-0000-4000-8000-000000000001', '{}', 'syllabus_extract:d0c00000', 'k2', 'test_pgtap', 'd0c00000-0000-4000-8000-000000000001')$$,
   '23505', null, 'queueing lock: a second job for the same document is refused while one is queued');
 select throws_ok($$select * from procrastinate.procrastinate_jobs$$, '42501', null,
   'users cannot read the queue directly');
@@ -41,7 +41,7 @@ select is((select task_name from procrastinate.procrastinate_jobs j
 
 select set_config('request.jwt.claims', :'hod_cse', true);
 set local role authenticated;
-select throws_ok($$select * from app.enqueue_syllabus_extract('d0c00000-0000-4000-8000-000000000001', 'k3')$$,
+select throws_ok($$select * from app.enqueue_job('viit:syllabus_extract', 'e0000000-0000-4000-8000-000000000001', '{}', 'syllabus_extract:d0c00000', 'k3', 'test_pgtap', 'd0c00000-0000-4000-8000-000000000001')$$,
   '42501', null, 'HoD cannot enqueue work on someone else''s offering');
 select is((select count(*)::int from ops.workflow_executions where idempotency_key = 'k1'), 1,
   'HoD of the department sees the job');

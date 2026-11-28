@@ -32,6 +32,8 @@ class LlmCallRecord:
     retry_count: int = 0
     sealed: bool = False
     response: dict[str, Any] | None = None
+    requested_model: str | None = None  # the task's primary model (model = who answered)
+    thinking_level: str | None = None
 
 
 @dataclass(frozen=True)
@@ -84,8 +86,9 @@ class PostgresCallStore:
                 "insert into ops.llm_calls (workflow_id, node, item_key, attempt, model, "
                 "prompt_name, prompt_version, input_tokens, output_tokens, thinking_tokens, "
                 "latency_ms, cost_usd, schema_valid, rules_passed, error_code, retry_count, "
-                "sealed, response) values "
-                "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "sealed, response, requested_model, thinking_level) values "
+                "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+                "%s, %s) "
                 "returning id",
                 (
                     call.workflow_id,
@@ -106,6 +109,8 @@ class PostgresCallStore:
                     call.retry_count,
                     call.sealed,
                     None if call.sealed or call.response is None else Jsonb(call.response),
+                    call.requested_model,
+                    call.thinking_level,
                 ),
             )
             row = await cur.fetchone()

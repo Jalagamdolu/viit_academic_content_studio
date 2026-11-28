@@ -39,6 +39,7 @@ async def _set_status(deps: WorkerDeps, execution_id: UUID, status: str, **field
     async with deps.pool.connection() as conn:
         await conn.execute(
             "update ops.workflow_executions set status = %s, error_code = %s, "
+            "status_detail = null, "
             "result = %s, ended_at = case when %s in ('done', 'needs_attention', 'failed') "
             "then now() else ended_at end where id = %s",
             (
@@ -69,6 +70,7 @@ async def _mark_running(deps: WorkerDeps, execution_id: UUID) -> None:
     async with deps.pool.connection() as conn:
         await conn.execute(
             "update ops.workflow_executions set status = 'running', error_code = null, "
+            "status_detail = null, "
             "attempts = attempts + 1, started_at = coalesce(started_at, now()) where id = %s",
             (execution_id,),
         )

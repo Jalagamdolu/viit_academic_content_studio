@@ -109,6 +109,7 @@ class JobOut(BaseModel):
     id: UUID
     graph: str
     status: JobStatus
+    status_detail: str | None = None  # 'llm_busy': AI service busy, retrying
     error_code: str | None
     source_document_id: UUID | None
     offering_id: UUID | None

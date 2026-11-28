@@ -42,3 +42,14 @@ describe('structured API errors', () => {
     expect(FINISHED).toEqual(['done', 'needs_attention', 'failed', 'cancelled'])
   })
 })
+
+describe('contentDisposition', () => {
+  it('encodes non-English filenames per RFC 5987', async () => {
+    const { contentDisposition } = await import('@/lib/api')
+    const header = contentDisposition("సిలబస్ (R23)'s.pdf")
+    expect(header.startsWith("attachment; filename*=UTF-8''")).toBe(true)
+    const encoded = header.split("''")[1]
+    expect(encoded).not.toMatch(/[()' ]/)
+    expect(decodeURIComponent(encoded)).toBe("సిలబస్ (R23)'s.pdf")
+  })
+})

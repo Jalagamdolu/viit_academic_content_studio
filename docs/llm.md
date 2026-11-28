@@ -47,6 +47,33 @@ PDF input is billed as DOCUMENT tokens at the image rate (same as the input rate
 **Re-verify before relying on cost figures**, and update the table when Google changes it.
 Production uses the **paid** key only (rule 7).
 
+## Fallback model
+Each task has a primary and a fallback model (`GEMINI_MODEL_<TASK>` / `..._FALLBACK`). When the
+primary answers **503 (overloaded / "high demand")**, the wrapper makes 2 quick sub-second
+retries, then switches that call to the fallback. 429s and other 5xx do not trigger the switch.
+`ops.llm_calls.model` is the model that answered; `requested_model` is the task's primary.
+While retrying, the job shows `status_detail = 'llm_busy'` ("AI service busy, retrying" in the UI).
+
+## Thinking level
+Gemini 3.x Flash uses `thinking_level` (https://ai.google.dev/gemini-api/docs/thinking):
+`gemini-3.8-flash` supports low / medium / high (default medium, no minimal);
+`gemini-3.6-flash` supports minimal / low / medium / high. Configure per task with
+`GEMINI_THINKING_<TASK>`; `viit_llm.models.resolve_thinking_level` maps an unsupported level to
+the nearest supported one (so `minimal` is sent as `low` to 3.8).
+
+Extraction eval (3 synthetic syllabi, live, 2026-11-28) — all runs 3/3 exact:
+
+| Model | Thinking | Thinking tokens | Eval cost |
+|---|---|---|---|
+| gemini-3.8-flash | default (medium) | 2,250 | $0.0139 |
+| gemini-3.8-flash | low | 0 | $0.0083 |
+| gemini-3.6-flash | default (medium) | 4,260 | $0.0215 |
+| gemini-3.6-flash | minimal | 0 | $0.0061 |
+
+So extraction runs with `GEMINI_THINKING_EXTRACTION=minimal` (3.8 gets `low`, the fallback gets
+`minimal`): about 40% cheaper on 3.8 and 72% on 3.6, at the same accuracy. Re-run
+`uv run python evals/run_eval.py --thinking <level>` before changing it.
+
 ## Adding a new AI task
 1. `packages/llm/src/viit_llm/prompts/<task>/v1.md` (header comment with name, version, schema).
 2. Response schema `viit_schemas.llm.<task>.<Task>V1` (all fields nullable; no business limits).

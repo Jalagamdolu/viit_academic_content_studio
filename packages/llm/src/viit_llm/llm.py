@@ -5,7 +5,10 @@ What it guarantees
   is validated with Pydantic. Invalid output is re-asked once with the validation errors
   (field paths and messages only); a second failure raises LLM_INVALID_JSON.
 - Transport retries: only on 429 / 5xx / timeouts, exponential backoff with full jitter,
-  honouring the server's retry hint, at most `max_attempts` (4) attempts.
+  honouring the server's retry hint, at most `max_attempts` (4) attempts per model.
+- Fallback: on 503 (overloaded) the primary gets 2 quick retries, then the call
+  switches to the task's fallback model. ops.llm_calls records which model answered.
+- Thinking: a per-task `thinking_level`, mapped to what each model supports.
 - Per-run token budget: checked before every call against ops.llm_calls for the workflow;
   exceeding it raises LLM_BUDGET_EXCEEDED.
 - Reuse cache: a valid stored response for (workflow_id, node, item_key, attempt) is reused,
@@ -40,6 +43,7 @@ from viit_llm.errors import (
     PermanentTransportError,
     TransientTransportError,
 )
+from viit_llm.models import resolve_thinking_level
 from viit_llm.pricing import cost_usd
 from viit_llm.prompts import PromptRef
 from viit_llm.store import CallStore, LlmCallRecord
@@ -51,6 +55,10 @@ MAX_ATTEMPTS = 4
 BACKOFF_BASE_S = 1.0
 BACKOFF_CAP_S = 30.0
 RETRY_HINT_CAP_S = 60.0
+QUICK_RETRIES = 2  # quick retries on an overloaded primary before using the fallback
+QUICK_RETRY_CAP_S = 1.0
+
+EventHook = Callable[[str], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -110,8 +118,16 @@ class LlmClient:
         attempt: int = 1,
         sealed: bool = False,
         files: Sequence[FilePart] | None = None,
+        fallback_model: str | None = None,
+        thinking_level: str | None = None,
+        on_event: EventHook | None = None,
     ) -> LlmResult[T]:
-        """Return a validated `response_schema` instance or raise LlmError."""
+        """Return a validated `response_schema` instance or raise LlmError.
+
+        `fallback_model`: used for this call when `model` is overloaded (503) after
+        QUICK_RETRIES quick retries. `thinking_level` is mapped to the nearest level each
+        model supports. `on_event("llm_busy" | "llm_ok")` lets the caller show status.
+        """
         ctx = {
             "workflow_id": str(workflow_id),
             "node": node,
@@ -137,16 +153,18 @@ class LlmClient:
         prompt = prompt_ref.render(inputs)
         files = list(files or [])
 
-        def base_record(**kw: Any) -> LlmCallRecord:
+        def base_record(answered_by: str = model, **kw: Any) -> LlmCallRecord:
             return LlmCallRecord(
                 workflow_id=workflow_id,
                 node=node,
                 item_key=item_key,
                 attempt=attempt,
-                model=model,
+                model=answered_by,
+                requested_model=model,
                 prompt_name=prompt_ref.name,
                 prompt_version=prompt_ref.version,
                 sealed=sealed,
+                thinking_level=resolve_thinking_level(answered_by, thinking_level),
                 **kw,
             )
 
@@ -160,71 +178,67 @@ class LlmClient:
 
             text = prompt if last_summary is None else _repair_prompt(prompt, last_summary)
             started = time.perf_counter()
-            result, retries = await self._call_with_retries(
+            result, retries, answered_by = await self._call_with_retries(
                 model=model,
+                fallback_model=fallback_model,
+                thinking_level=thinking_level,
                 prompt=text,
                 files=files,
                 schema=response_schema,
                 record=base_record,
                 ctx=ctx,
+                on_event=on_event,
             )
             latency_ms = int((time.perf_counter() - started) * 1000)
             u = result.usage
             cost = cost_usd(
-                model,
+                answered_by,
                 input_tokens=u.input_tokens,
                 output_tokens=u.output_tokens,
                 thinking_tokens=u.thinking_tokens,
                 on=self._today().date(),
             )
+            usage: dict[str, Any] = {
+                "input_tokens": u.input_tokens,
+                "output_tokens": u.output_tokens,
+                "thinking_tokens": u.thinking_tokens,
+                "latency_ms": latency_ms,
+                "cost_usd": cost,
+                "retry_count": retries,
+            }
             try:
                 value = response_schema.model_validate_json(result.text)
             except ValidationError as exc:
                 last_summary = _validation_summary(exc)
                 await self._store.record(
                     base_record(
-                        input_tokens=u.input_tokens,
-                        output_tokens=u.output_tokens,
-                        thinking_tokens=u.thinking_tokens,
-                        latency_ms=latency_ms,
-                        cost_usd=cost,
-                        schema_valid=False,
-                        error_code=LLM_INVALID_JSON,
-                        retry_count=retries,
+                        answered_by, schema_valid=False, error_code=LLM_INVALID_JSON, **usage
                     )
                 )
                 log.warning(
                     "llm.invalid_output",
                     ask=ask,
                     errors=len(exc.errors()),
-                    input_tokens=u.input_tokens,
-                    output_tokens=u.output_tokens,
+                    answered_by=answered_by,
                     **ctx,
                 )
                 continue
             call_id = await self._store.record(
                 base_record(
-                    input_tokens=u.input_tokens,
-                    output_tokens=u.output_tokens,
-                    thinking_tokens=u.thinking_tokens,
-                    latency_ms=latency_ms,
-                    cost_usd=cost,
+                    answered_by,
                     schema_valid=True,
-                    retry_count=retries,
                     response=None if sealed else value.model_dump(mode="json"),
+                    **usage,
                 )
             )
             log.info(
                 "llm.call",
                 call_id=call_id,
                 ask=ask,
-                retries=retries,
-                latency_ms=latency_ms,
-                input_tokens=u.input_tokens,
-                output_tokens=u.output_tokens,
-                thinking_tokens=u.thinking_tokens,
-                cost_usd=cost,
+                answered_by=answered_by,
+                thinking_level=thinking_level,
                 valid=True,
+                **usage,
                 **ctx,
             )
             return LlmResult(value=value, call_id=call_id)
@@ -235,35 +249,84 @@ class LlmClient:
         self,
         *,
         model: str,
+        fallback_model: str | None,
+        thinking_level: str | None,
         prompt: str,
         files: Sequence[FilePart],
         schema: type[BaseModel],
         record: Callable[..., LlmCallRecord],
         ctx: dict[str, Any],
-    ) -> tuple[TransportResult, int]:
+        on_event: EventHook | None,
+    ) -> tuple[TransportResult, int, str]:
+        """Call the transport with retries; returns (result, retries, model that answered).
+
+        - 503 (overloaded) on the primary with a fallback configured: QUICK_RETRIES quick
+          retries (sub-second), then switch to the fallback for the rest of this call.
+        - Other transient errors (429, 5xx, timeouts): exponential backoff with jitter,
+          honouring retry hints, at most `max_attempts` attempts on the current model.
+        """
         if self._transport is None:  # pragma: no cover - checked in generate()
             raise LlmError(LLM_NOT_CONFIGURED)
-        for n in range(1, self._max_attempts + 1):
+        current = model
+        attempts_on_current = 0
+        retries = 0
+        busy = False
+        while True:
+            attempts_on_current += 1
             try:
                 result = await self._transport.generate(
-                    model=model, prompt=prompt, files=files, response_schema=schema
+                    model=current,
+                    prompt=prompt,
+                    files=files,
+                    response_schema=schema,
+                    thinking_level=resolve_thinking_level(current, thinking_level),
                 )
-                return result, n - 1
+                if busy and on_event is not None:
+                    await on_event("llm_ok")
+                return result, retries, current
             except TransientTransportError as exc:
-                if n == self._max_attempts:
-                    await self._store.record(record(error_code=LLM_UNAVAILABLE, retry_count=n - 1))
-                    log.warning("llm.unavailable", status=exc.status, attempts=n, **ctx)
+                retries += 1
+                if not busy and on_event is not None:
+                    await on_event("llm_busy")
+                busy = True
+                can_fall_back = bool(
+                    exc.status == 503
+                    and fallback_model
+                    and current == model
+                    and fallback_model != model
+                )
+                if can_fall_back and attempts_on_current > QUICK_RETRIES:
+                    log.warning("llm.fallback", from_model=current, to_model=fallback_model, **ctx)
+                    current, attempts_on_current = str(fallback_model), 0
+                    continue
+                if not can_fall_back and attempts_on_current >= self._max_attempts:
+                    await self._store.record(
+                        record(current, error_code=LLM_UNAVAILABLE, retry_count=retries - 1)
+                    )
+                    log.warning("llm.unavailable", status=exc.status, answered_by=current, **ctx)
                     raise LlmError(
                         LLM_UNAVAILABLE, f"status {exc.status}", transient=True
                     ) from None
-                delay = self._backoff(n, exc.retry_after_s)
-                log.info("llm.retry", status=exc.status, attempt=n, delay_s=round(delay, 2), **ctx)
+                delay = (
+                    self._rng.uniform(0, QUICK_RETRY_CAP_S)
+                    if can_fall_back
+                    else self._backoff(attempts_on_current, exc.retry_after_s)
+                )
+                log.info(
+                    "llm.retry",
+                    status=exc.status,
+                    model_tried=current,
+                    attempt=attempts_on_current,
+                    delay_s=round(delay, 2),
+                    **ctx,
+                )
                 await self._sleep(delay)
             except PermanentTransportError as exc:
-                await self._store.record(record(error_code=LLM_REQUEST_REJECTED, retry_count=n - 1))
+                await self._store.record(
+                    record(current, error_code=LLM_REQUEST_REJECTED, retry_count=retries)
+                )
                 log.warning("llm.rejected", status=exc.status, **ctx)
                 raise LlmError(LLM_REQUEST_REJECTED, f"status {exc.status}") from None
-        raise AssertionError("unreachable")  # pragma: no cover
 
     def _backoff(self, attempt: int, retry_after_s: float | None) -> float:
         if retry_after_s is not None:

@@ -16,6 +16,7 @@ version per execution (workflow_execution_id is unique).
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -255,6 +256,20 @@ async def insert_children(conn: Conn, version_id: UUID, content: SyllabusContent
         )
 
 
+def busy_hook(deps: WorkerDeps, execution_id: UUID) -> Callable[[str], Awaitable[None]]:
+    """Show "AI service busy, retrying" on the job while the LLM wrapper retries."""
+
+    async def hook(event: str) -> None:
+        detail = "llm_busy" if event == "llm_busy" else None
+        async with deps.pool.connection() as conn:
+            await conn.execute(
+                "update ops.workflow_executions set status_detail = %s where id = %s",
+                (detail, execution_id),
+            )
+
+    return hook
+
+
 # ---------------------------------------------------------------- the whole run
 async def run_syllabus_extraction(
     deps: WorkerDeps, source_document_id: UUID, execution_id: UUID
@@ -267,12 +282,16 @@ async def run_syllabus_extraction(
         text_layer, _pages = await inspect_pdf(conn, doc["id"], pdf, settings.upload_max_pages)
         await conn.commit()
 
+    task = settings.llm_task("extraction")
     try:
         result = await deps.llm.generate(
             SYLLABUS_EXTRACTION_V1,
             {},
             SyllabusExtractionV1,
-            model=settings.gemini_model_extraction,
+            model=task.model,
+            fallback_model=task.fallback,
+            thinking_level=task.thinking_level,
+            on_event=busy_hook(deps, execution_id),
             workflow_id=execution_id,
             node=NODE,
             item_key=str(source_document_id),

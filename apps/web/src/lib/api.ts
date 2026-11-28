@@ -89,6 +89,15 @@ export const apiGet = <T>(path: string) => apiRequest<T>(path)
 export const apiSend = <T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) =>
   apiRequest<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 
+/** RFC 6266/5987 header so non-English filenames (Telugu, Hindi, ...) survive. */
+export function contentDisposition(filename: string): string {
+  const encoded = encodeURIComponent(filename.normalize('NFC')).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  )
+  return `attachment; filename*=UTF-8''${encoded}`
+}
+
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text)
@@ -109,7 +118,7 @@ export async function apiUpload<T>(
     xhr.open('POST', `${config.baseUrl}${path}`)
     xhr.setRequestHeader('Accept', 'application/json')
     xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream')
-    xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name))
+    xhr.setRequestHeader('Content-Disposition', contentDisposition(file.name))
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100))

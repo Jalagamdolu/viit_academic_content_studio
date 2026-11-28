@@ -40,6 +40,7 @@ export type SyllabusVersion = {
   confirmed_at: string | null
   can_edit: boolean
   can_confirm: boolean
+  needs_course_code_ack: boolean
 }
 
 export type VersionSummary = {
@@ -57,6 +58,7 @@ export type JobStatus = 'queued' | 'running' | 'needs_attention' | 'failed' | 'd
 export type Job = {
   id: string
   status: JobStatus
+  status_detail: 'llm_busy' | null
   error_code: string | null
   source_document_id: string | null
   result: { syllabus_version_id?: string; errors?: number; warnings?: number }
@@ -74,6 +76,8 @@ export type Offering = {
 }
 
 export type Course = { id: string; code: string; title: string }
+
+export const BUSY_LABEL = 'AI service busy, retrying…'
 
 export const FINISHED: JobStatus[] = ['done', 'needs_attention', 'failed', 'cancelled']
 

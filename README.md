@@ -91,7 +91,7 @@ uv run ruff format --check .
 uv run mypy
 uv run pytest                      # DB-backed API tests skip if local Supabase is down
 $env:REQUIRE_DB="1"; uv run pytest # ...or fail instead of skipping
-# Worker DB tests run the task themselves: `docker compose stop worker` first if the stack is up.
+# Tests queue jobs on their own Procrastinate queue, so they can run while the stack is up.
 cd apps/web; pnpm lint; pnpm typecheck; pnpm test; pnpm build; cd ../..
 npx supabase test db               # pgTAP access tests
 uv run python evals/run_eval.py --fake   # eval pipeline self-check (no key)

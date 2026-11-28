@@ -60,6 +60,9 @@ _JWK = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(_PRIVATE_KEY.public_key()))
 _JWK.update({"kid": KID, "alg": "ES256", "use": "sig"})
 JWK_SET = {"keys": [_JWK]}
 
+# API tests queue jobs on their own queue: a running worker never picks them up.
+TEST_QUEUE = f"test_api_{uuid.uuid4().hex[:12]}"
+
 # Shared in-memory Storage for API tests (no Supabase Storage needed).
 STORAGE = InMemoryStorage()
 WORKER_TEST_URL = os.environ.get(
@@ -102,6 +105,7 @@ def make_settings(database_url: str = "") -> Settings:
         log_level="WARNING",
         database_url=database_url,
         allowed_email_domain=ALLOWED_DOMAIN,
+        job_queue=TEST_QUEUE,
     )
 
 

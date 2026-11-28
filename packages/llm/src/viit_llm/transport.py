@@ -43,6 +43,7 @@ class Transport(Protocol):
         prompt: str,
         files: Sequence[FilePart],
         response_schema: type[BaseModel],
+        thinking_level: str | None = None,
     ) -> TransportResult: ...
 
 
@@ -86,6 +87,7 @@ class GoogleGenAITransport:
         prompt: str,
         files: Sequence[FilePart],
         response_schema: type[BaseModel],
+        thinking_level: str | None = None,
     ) -> TransportResult:
         from google.genai import errors
 
@@ -98,6 +100,11 @@ class GoogleGenAITransport:
             response_mime_type="application/json",
             response_schema=response_schema,
             temperature=0,
+            thinking_config=(
+                types.ThinkingConfig(thinking_level=types.ThinkingLevel(thinking_level.upper()))
+                if thinking_level
+                else None
+            ),
         )
         try:
             response = await self._client.aio.models.generate_content(
@@ -138,8 +145,11 @@ class FakeTransport:
         prompt: str,
         files: Sequence[FilePart],
         response_schema: type[BaseModel],
+        thinking_level: str | None = None,
     ) -> TransportResult:
-        self.calls.append({"model": model, "prompt": prompt, "files": len(files)})
+        self.calls.append(
+            {"model": model, "prompt": prompt, "files": len(files), "thinking": thinking_level}
+        )
         if not self.script:
             raise AssertionError("FakeTransport: no scripted response left")
         item = self.script.pop(0)

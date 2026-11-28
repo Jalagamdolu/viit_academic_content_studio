@@ -19,7 +19,8 @@ router = APIRouter(prefix="/jobs", tags=["jobs"])
 async def get_job(job_id: UUID, ctx: Ctx) -> JobOut:
     row = await fetch_one(
         ctx.conn,
-        "select w.id, w.graph, w.status, w.error_code, w.source_document_id, w.offering_id, "
+        "select w.id, w.graph, w.status, w.status_detail, w.error_code, "
+        "w.source_document_id, w.offering_id, "
         "w.result, w.attempts, w.requested_by, c.department_id "
         "from ops.workflow_executions w "
         "left join app.course_offerings o on o.id = w.offering_id "

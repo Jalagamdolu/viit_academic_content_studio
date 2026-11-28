@@ -43,7 +43,8 @@ async def run() -> None:
             await asyncio.sleep(SCHEMA_RETRY_SECONDS)
         log.info("worker.starting")
         try:
-            await app.run_worker_async()
+            # Only this process's queue: tests use their own queues on the same database.
+            await app.run_worker_async(queues=[settings.job_queue])
         finally:
             set_deps(None)
             await deps.pool.close()

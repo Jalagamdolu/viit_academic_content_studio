@@ -6,7 +6,7 @@ import { ErrorNotice } from '@/components/ErrorNotice'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { apiUpload } from '@/lib/api'
-import { ERROR_LABELS, FINISHED, JOB_LABELS, useJob, useVersions } from '@/lib/syllabus'
+import { BUSY_LABEL, ERROR_LABELS, FINISHED, JOB_LABELS, useJob, useVersions } from '@/lib/syllabus'
 
 const ACCEPT = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const MAX_BYTES = 20 * 1024 * 1024
@@ -107,7 +107,11 @@ export function OfferingSyllabusPage() {
             <Badge variant={job.data.status === 'failed' ? 'error' : job.data.status === 'done' ? 'success' : job.data.status === 'needs_attention' ? 'warning' : 'default'}>
               {job.data.status}
             </Badge>
-            <span>{JOB_LABELS[job.data.status]}</span>
+            <span>
+              {job.data.status === 'running' && job.data.status_detail === 'llm_busy'
+                ? BUSY_LABEL
+                : JOB_LABELS[job.data.status]}
+            </span>
           </div>
           {job.data.error_code && (
             <p className="text-muted-foreground">{ERROR_LABELS[job.data.error_code] ?? job.data.error_code}</p>

@@ -102,6 +102,8 @@ async def run(args: argparse.Namespace) -> int:
             {},
             SyllabusExtractionV1,
             model=model,
+            fallback_model=None if args.fake else (args.fallback or None),
+            thinking_level=args.thinking or None,
             workflow_id=uuid4(),
             node="eval",
             item_key=case.name,
@@ -131,11 +133,15 @@ async def run(args: argparse.Namespace) -> int:
         for r in results.values()
     )
     tokens = sum(c.input_tokens + c.output_tokens + c.thinking_tokens for c in store.rows)
+    thinking = sum(c.thinking_tokens for c in store.rows)
     cost = sum(c.cost_usd for c in store.rows)
+    answered = sorted({c.model for c in store.rows if c.schema_valid})
     print(
         f"\nall counts exact: {exact_counts}/{n}   hour totals exact: "
         f"{sum(r['topic_hours_sum'][0] == r['topic_hours_sum'][1] for r in results.values())}/{n}   "
-        f"calls: {len(store.rows)}   tokens: {tokens}   cost: ${cost:.4f}"
+        f"calls: {len(store.rows)}   tokens: {tokens} (thinking {thinking})   cost: ${cost:.4f}"
+        "\n"
+        f"thinking level: {args.thinking or 'model default'}   answered by: {', '.join(answered)}"
     )
 
     if args.langsmith:
@@ -162,6 +168,16 @@ def main() -> None:
     )
     parser.add_argument(
         "--model", default=os.environ.get("GEMINI_MODEL_EXTRACTION", "gemini-3.8-flash")
+    )
+    parser.add_argument(
+        "--fallback",
+        default=os.environ.get("GEMINI_MODEL_EXTRACTION_FALLBACK", "gemini-3.6-flash"),
+        help="fallback model when the primary is overloaded ('' for none)",
+    )
+    parser.add_argument(
+        "--thinking",
+        default="",
+        help="thinking level: minimal|low|medium|high ('' = model default)",
     )
     parser.add_argument("--langsmith", action="store_true", help="also upload results to LangSmith")
     args = parser.parse_args()

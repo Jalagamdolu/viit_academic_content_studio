@@ -47,6 +47,9 @@ FACULTY_A = "a0000000-0000-4000-8000-000000000001"
 FACULTY_B = "a0000000-0000-4000-8000-000000000002"
 OFFERING_A = "e0000000-0000-4000-8000-000000000001"
 BUCKET = "course-files"
+# Jobs created by these tests go to their own queue, so a running worker (which only
+# listens to its configured queue) never picks them up.
+TEST_QUEUE = f"test_worker_{uuid.uuid4().hex[:12]}"
 PDF = (DATASET / "syn_ds" / "syllabus.pdf").read_bytes()
 DOCX = (DATASET / "syn_ds" / "syllabus.docx").read_bytes()
 
@@ -63,18 +66,6 @@ def db() -> None:
         if os.environ.get("REQUIRE_DB") == "1":
             pytest.fail("database not reachable")
         pytest.skip("local Supabase database not running")
-    # These tests run the task themselves. A live worker on the same queue would pick up
-    # the jobs they enqueue and race them, so refuse to run alongside one.
-    with psycopg.connect(WORKER_URL) as conn:
-        live = conn.execute(
-            "select count(*) from procrastinate.procrastinate_workers "
-            "where last_heartbeat > now() - interval '30 seconds'"
-        ).fetchone()
-    if live and live[0]:
-        message = "a worker is running on this database: `docker compose stop worker` first"
-        if os.environ.get("REQUIRE_DB") == "1":
-            pytest.fail(message)
-        pytest.skip(message)
 
 
 class FakeConverter:
@@ -103,8 +94,16 @@ def upload_as(user: str, data: bytes, mime: str) -> tuple[uuid.UUID, uuid.UUID, 
             (doc_id, OFFERING_A, f"{OFFERING_A}/{doc_id}.{ext}", digest, mime, len(data), user),
         )
         row = conn.execute(
-            "select execution_id, job_id from app.enqueue_syllabus_extract(%s, %s)",
-            (doc_id, f"test:{doc_id}"),
+            "select execution_id, job_id from app.enqueue_job('viit:syllabus_extract', "
+            "%s, %s, %s, %s, %s, %s)",
+            (
+                OFFERING_A,
+                json.dumps({"source_document_id": str(doc_id)}),
+                f"syllabus_extract:{doc_id}",
+                f"test:{doc_id}",
+                TEST_QUEUE,
+                doc_id,
+            ),
         ).fetchone()
     assert row is not None
     return doc_id, row[0], row[1]
@@ -131,7 +130,12 @@ def run_async[T](
         await pool.open()
         transport = FakeTransport(script=list(script))
         deps = WorkerDeps(
-            settings=Settings(gemini_model_extraction="fake-model", job_timeout_s=30),
+            settings=Settings(
+                gemini_model_extraction="fake-model",
+                gemini_model_extraction_fallback="",
+                job_timeout_s=30,
+                job_queue=TEST_QUEUE,
+            ),
             pool=pool,
             storage=storage,
             converter=converter,
@@ -398,8 +402,9 @@ def test_enqueue_is_idempotent_and_refuses_other_faculty(db: None, cleanup_jobs:
             "select set_config('request.jwt.claims', %s, true)", (json.dumps({"sub": FACULTY_A}),)
         )
         again = conn.execute(
-            "select execution_id, job_id, created from app.enqueue_syllabus_extract(%s, %s)",
-            (doc_id, f"test:{doc_id}"),
+            "select execution_id, job_id, created from app.enqueue_job("
+            "'viit:syllabus_extract', %s, '{}', %s, %s, %s, %s)",
+            (OFFERING_A, f"syllabus_extract:{doc_id}", f"test:{doc_id}", TEST_QUEUE, doc_id),
         ).fetchone()
     assert again == (ex_id, job_id, False)
     with (
@@ -411,4 +416,7 @@ def test_enqueue_is_idempotent_and_refuses_other_faculty(db: None, cleanup_jobs:
         conn.execute(
             "select set_config('request.jwt.claims', %s, true)", (json.dumps({"sub": FACULTY_B}),)
         )
-        conn.execute("select * from app.enqueue_syllabus_extract(%s, %s)", (doc_id, "other-key"))
+        conn.execute(
+            "select * from app.enqueue_job('viit:syllabus_extract', %s, '{}', %s, %s, %s, %s)",
+            (OFFERING_A, "x", "other-key", TEST_QUEUE, doc_id),
+        )

@@ -1,0 +1,144 @@
+"""Fallback model on overload, thinking levels, and busy/ok events."""
+
+from __future__ import annotations
+
+import asyncio
+import random
+from datetime import UTC, datetime
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from pydantic import BaseModel
+from viit_llm.errors import LLM_UNAVAILABLE, LlmError, TransientTransportError
+from viit_llm.llm import LlmClient
+from viit_llm.models import resolve_thinking_level
+from viit_llm.prompts import SYLLABUS_EXTRACTION_V1
+from viit_llm.store import InMemoryCallStore
+from viit_llm.transport import FakeTransport, Usage
+
+OVERLOADED = TransientTransportError(503)
+
+
+class Answer(BaseModel):
+    ok: bool
+
+
+def client_with(script: list[Any]) -> tuple[LlmClient, FakeTransport, InMemoryCallStore, list[str]]:
+    transport = FakeTransport(script=script, usage=Usage(100, 10, 5))
+    store = InMemoryCallStore()
+    events: list[str] = []
+
+    async def no_sleep(_: float) -> None:
+        return None
+
+    client = LlmClient(
+        transport=transport,
+        store=store,
+        run_token_budget=100_000,
+        sleep=no_sleep,
+        rng=random.Random(1),  # noqa: S311
+        today=lambda: datetime(2026, 11, 28, tzinfo=UTC),
+    )
+    return client, transport, store, events
+
+
+def run(client: LlmClient, events: list[str], **kw: Any) -> Any:
+    async def hook(event: str) -> None:
+        events.append(event)
+
+    return asyncio.run(
+        client.generate(
+            SYLLABUS_EXTRACTION_V1,
+            {},
+            Answer,
+            model="gemini-3.8-flash",
+            fallback_model=kw.pop("fallback", "gemini-3.6-flash"),
+            thinking_level=kw.pop("thinking", "low"),
+            workflow_id=uuid4(),
+            node="n",
+            on_event=hook,
+            **kw,
+        )
+    )
+
+
+def test_overloaded_primary_switches_to_fallback_after_two_quick_retries() -> None:
+    client, transport, store, events = client_with(
+        [OVERLOADED, OVERLOADED, OVERLOADED, {"ok": True}]
+    )
+    result = run(client, events)
+    assert result.value.ok
+    assert [c["model"] for c in transport.calls] == [
+        "gemini-3.8-flash",
+        "gemini-3.8-flash",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+    ]
+    [row] = store.rows
+    assert row.model == "gemini-3.6-flash"  # who actually answered
+    assert row.requested_model == "gemini-3.8-flash"
+    assert row.retry_count == 3
+    assert row.cost_usd > 0  # priced on the model that answered
+    assert events == ["llm_busy", "llm_ok"]
+
+
+def test_no_fallback_when_primary_recovers() -> None:
+    client, transport, store, events = client_with([OVERLOADED, {"ok": True}])
+    run(client, events)
+    assert [c["model"] for c in transport.calls] == ["gemini-3.8-flash"] * 2
+    assert store.rows[0].model == "gemini-3.8-flash"
+
+
+def test_rate_limits_do_not_trigger_fallback() -> None:
+    limited = TransientTransportError(429, retry_after_s=1)
+    client, transport, _, events = client_with([limited, limited, limited, {"ok": True}])
+    run(client, events)
+    assert {c["model"] for c in transport.calls} == {"gemini-3.8-flash"}
+
+
+def test_fallback_overloaded_too_eventually_fails_transiently() -> None:
+    client, transport, store, events = client_with([OVERLOADED] * 7)
+    with pytest.raises(LlmError) as exc:
+        run(client, events)
+    assert exc.value.code == LLM_UNAVAILABLE and exc.value.transient
+    assert [c["model"] for c in transport.calls] == ["gemini-3.8-flash"] * 3 + [
+        "gemini-3.6-flash"
+    ] * 4
+    assert store.rows[-1].model == "gemini-3.6-flash"
+    assert events == ["llm_busy"]
+
+
+def test_without_fallback_the_old_behaviour_holds() -> None:
+    client, transport, _, events = client_with([OVERLOADED] * 4)
+    with pytest.raises(LlmError):
+        run(client, events, fallback=None)
+    assert len(transport.calls) == 4
+
+
+def test_thinking_level_is_sent_and_mapped_per_model() -> None:
+    client, transport, store, events = client_with([OVERLOADED] * 3 + [{"ok": True}])
+    run(client, events, thinking="minimal")
+    # 3.8 has no "minimal": mapped to "low"; 3.6 supports "minimal"
+    assert [c["thinking"] for c in transport.calls] == ["low", "low", "low", "minimal"]
+    assert store.rows[0].thinking_level == "minimal"
+
+
+@pytest.mark.parametrize(
+    ("model", "level", "sent"),
+    [
+        ("gemini-3.8-flash", "minimal", "low"),
+        ("gemini-3.8-flash", "medium", "medium"),
+        ("gemini-3.6-flash", "minimal", "minimal"),
+        ("unknown-model", "high", "high"),
+        ("gemini-3.8-flash", None, None),
+        ("gemini-3.8-flash", "", None),
+    ],
+)
+def test_resolve_thinking_level(model: str, level: str | None, sent: str | None) -> None:
+    assert resolve_thinking_level(model, level) == sent
+
+
+def test_unknown_thinking_level_is_an_error() -> None:
+    with pytest.raises(ValueError):
+        resolve_thinking_level("gemini-3.8-flash", "extreme")

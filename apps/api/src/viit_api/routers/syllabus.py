@@ -7,15 +7,13 @@ Flow: POST upload (faculty owner) -> worker extracts a draft -> GET version -> P
 
 from __future__ import annotations
 
-import re
 import uuid
 from typing import Annotated, Any
-from urllib.parse import unquote
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Request, Response, status
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from viit_core.db import Conn, fetch_all, fetch_one
 from viit_core.logging import get_logger
 from viit_core.storage import Storage, StorageError
@@ -35,11 +33,11 @@ from viit_api.auth import forbidden
 from viit_api.authz import Action, Kind, Resource, authorize, is_allowed
 from viit_api.crud import not_found
 from viit_api.deps import Ctx
+from viit_api.filenames import clean_filename, filename_from_content_disposition
 
 log = get_logger("viit_api.syllabus")
+MISMATCH_CODE = "COURSE_CODE_MISMATCH"
 router = APIRouter(tags=["syllabus"])
-
-_SAFE_NAME = re.compile(r"[^A-Za-z0-9._ ()-]+")
 
 
 # ---------------------------------------------------------------- models
@@ -77,6 +75,7 @@ class SyllabusVersionOut(BaseModel):
     confirmed_at: str | None
     can_edit: bool
     can_confirm: bool
+    needs_course_code_ack: bool = False
 
 
 # ---------------------------------------------------------------- helpers
@@ -235,6 +234,9 @@ async def _version_out(ctx: Ctx, row: dict[str, Any]) -> SyllabusVersionOut:
         last_edited_by=row["last_edited_by"],
         confirmed_at=row["confirmed_at"].isoformat() if row["confirmed_at"] else None,
         can_edit=row["status"] == "draft" and _allowed(ctx, Action.UPDATE, resource),
+        needs_course_code_ack=bool(
+            report and any(i.get("code") == MISMATCH_CODE for i in report.get("issues", []))
+        ),
         can_confirm=(
             row["status"] == "draft"
             and bool(report and report.get("passed"))
@@ -259,7 +261,7 @@ async def upload_syllabus(
     request: Request,
     response: Response,
     ctx: Ctx,
-    x_filename: Annotated[str | None, Header()] = None,
+    content_disposition: Annotated[str | None, Header()] = None,
     idempotency_key: Annotated[str | None, Header()] = None,
 ) -> UploadAccepted:
     offering = await _offering(ctx, offering_id)
@@ -314,9 +316,9 @@ async def upload_syllabus(
             job_id=existing["job_id"], source_document_id=existing["id"], duplicate=True
         )
 
-    raw_name = unquote(x_filename or "") or f"syllabus.{info.extension}"
-    base_name = raw_name.replace("\\", "/").split("/")[-1]
-    filename = _SAFE_NAME.sub("_", base_name)[:200]
+    filename = clean_filename(
+        filename_from_content_disposition(content_disposition), f"syllabus.{info.extension}"
+    )
     doc_id = existing["id"] if existing else uuid.uuid4()
     path = f"{offering_id}/{uuid.uuid4().hex}.{info.extension}"
     if existing is None:
@@ -355,8 +357,16 @@ async def upload_syllabus(
     key = (idempotency_key or f"syllabus_extract:{doc_id}")[:200]
     job = await fetch_one(
         ctx.conn,
-        "select execution_id, job_id, created from app.enqueue_syllabus_extract(%s, %s)",
-        (doc_id, key),
+        "select execution_id, job_id, created from app.enqueue_job("
+        "'viit:syllabus_extract', %s, %s, %s, %s, %s, %s)",
+        (
+            offering_id,
+            Jsonb({"source_document_id": str(doc_id)}),
+            f"syllabus_extract:{doc_id}",
+            key,
+            settings.job_queue,
+            doc_id,
+        ),
     )
     if job is None:  # pragma: no cover
         raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "could not queue the job")
@@ -470,8 +480,17 @@ async def save_content(version_id: UUID, body: SyllabusContent, ctx: Ctx) -> Syl
     return await _version_out(ctx, await _version_row(ctx, version_id))
 
 
+class ConfirmIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # Required (true) when the document's course code differs from the offering's course.
+    acknowledge_course_code_mismatch: bool = False
+
+
 @router.post("/syllabus-versions/{version_id}/confirm", response_model=SyllabusVersionOut)
-async def confirm_version(version_id: UUID, ctx: Ctx) -> SyllabusVersionOut:
+async def confirm_version(
+    version_id: UUID, ctx: Ctx, body: ConfirmIn | None = None
+) -> SyllabusVersionOut:
+    body = body or ConfirmIn()
     row = await _version_row(ctx, version_id)
     authorize(ctx.user, Action.CONFIRM, _version_resource(row))
     if row["status"] != "draft":
@@ -490,6 +509,16 @@ async def confirm_version(version_id: UUID, ctx: Ctx) -> SyllabusVersionOut:
                 "report": report.model_dump(mode="json"),
             },
         )
+    mismatch = next((i for i in report.issues if i.code == MISMATCH_CODE), None)
+    if mismatch is not None and not body.acknowledge_course_code_mismatch:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            {
+                "code": "COURSE_CODE_ACK_REQUIRED",
+                "message": "The course code in the document differs from this offering. "
+                "Tick the acknowledgement to confirm anyway.",
+            },
+        )
     await ctx.conn.execute(
         "update app.syllabus_versions set status = 'locked', validation_report = %s, "
         "confirmed_at = now(), confirmed_by = %s where id = %s",
@@ -501,7 +530,19 @@ async def confirm_version(version_id: UUID, ctx: Ctx) -> SyllabusVersionOut:
         entity_type="syllabus_version",
         entity_id=version_id,
         department_id=row["department_id"],
-        details={"version": row["version"], "warnings": len(report.warnings)},
+        details={
+            "version": row["version"],
+            "warnings": len(report.warnings),
+            "course_code_mismatch_acknowledged": mismatch is not None,
+            **(
+                {
+                    "document_course_code": row["extracted_course_code"],
+                    "offering_course_code": row["offering_course_code"],
+                }
+                if mismatch is not None
+                else {}
+            ),
+        },
     )
     return await _version_out(ctx, await _version_row(ctx, version_id))
 

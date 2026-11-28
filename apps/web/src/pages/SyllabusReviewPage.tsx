@@ -63,6 +63,7 @@ function Editor({ version }: { version: SyllabusVersion }) {
   const [draft, setDraft] = useState<SyllabusContent>(version.content)
   const [dirty, setDirty] = useState(false)
   const [serverReport, setServerReport] = useState<Report | null>(version.validation_report)
+  const [acknowledged, setAcknowledged] = useState(false)
   const readOnly = !version.can_edit
   const issues = issuesByPath(serverReport)
 
@@ -84,7 +85,10 @@ function Editor({ version }: { version: SyllabusVersion }) {
     },
   })
   const confirm = useMutation({
-    mutationFn: () => apiSend<SyllabusVersion>('POST', `/syllabus-versions/${version.id}/confirm`),
+    mutationFn: () =>
+      apiSend<SyllabusVersion>('POST', `/syllabus-versions/${version.id}/confirm`, {
+        acknowledge_course_code_mismatch: acknowledged,
+      }),
     onSuccess: (saved) => queryClient.setQueryData(['syllabus-version', version.id], saved),
     onError: (e) => {
       if (e instanceof ApiError && e.code === 'VALIDATION_FAILED') {
@@ -105,7 +109,13 @@ function Editor({ version }: { version: SyllabusVersion }) {
     .filter(([path]) => !/^(units|course_outcomes)\[/.test(path))
     .flatMap(([, list]) => list)
   const totalHours = draft.units.flatMap((u) => u.topics).reduce((s, t) => s + (t.hours ?? 0), 0)
-  const canConfirm = version.status === 'draft' && version.can_edit && !dirty && serverReport?.passed === true
+  const needsAck = serverReport?.issues.some((i) => i.code === 'COURSE_CODE_MISMATCH') ?? false
+  const canConfirm =
+    version.status === 'draft' &&
+    version.can_edit &&
+    !dirty &&
+    serverReport?.passed === true &&
+    (!needsAck || acknowledged)
 
   return (
     <div className="space-y-5">
@@ -135,6 +145,20 @@ function Editor({ version }: { version: SyllabusVersion }) {
         <p className="text-xs text-muted-foreground">
           {dirty ? 'Save your changes; the checks run again on the server.' : 'Confirm is available once every error is fixed.'}
         </p>
+      )}
+      {version.status === 'draft' && version.can_edit && needsAck && (
+        <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={acknowledged}
+            onChange={(e) => setAcknowledged(e.target.checked)}
+          />
+          <span>
+            The course code in the document ({draft.course_code ?? 'none'}) differs from this
+            offering ({version.offering_course_code}). I have checked that this is the right syllabus.
+          </span>
+        </label>
       )}
       {version.status === 'locked' && (
         <p className="text-sm text-muted-foreground">Confirmed and locked. Changes go into a new version.</p>
