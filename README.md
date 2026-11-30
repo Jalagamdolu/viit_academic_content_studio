@@ -97,9 +97,11 @@ uv run ruff format --check .
 uv run mypy
 uv run pytest                      # DB-backed API tests skip if local Supabase is down
 $env:REQUIRE_DB="1"; uv run pytest # ...or fail instead of skipping
+# DB-backed tests never touch the dev database: pytest rebuilds a separate `viit_test`
+# database from supabase/migrations + seed.sql at the start of every run.
 # Tests queue jobs on their own Procrastinate queue, so they can run while the stack is up.
 cd apps/web; pnpm lint; pnpm typecheck; pnpm test; pnpm build; cd ../..
-npx supabase test db               # pgTAP access tests
+uv run python supabase/scripts/test_db.py --pgtap   # pgTAP on the separate test DB
 uv run python evals/run_eval.py --fake   # eval pipeline self-check (no key)
 uv run python evals/run_eval.py          # real Gemini on the synthetic syllabi
 $env:RUN_LIVE_GEMINI="1"; uv run pytest packages/llm/tests/test_live_gemini.py   # optional live test

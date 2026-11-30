@@ -72,6 +72,7 @@ class Action(StrEnum):
     APPROVE = "approve"
     REQUEST_CHANGES = "request_changes"
     RELEASE = "release"
+    RESUME = "resume"  # requeue a job stopped by the AI service
 
 
 class Kind(StrEnum):
@@ -140,6 +141,9 @@ def _rules() -> tuple[Rule, ...]:
         Rule(R.ADMIN, A.UPDATE, K.PROFILE, S.ANY),
         Rule(R.ADMIN, A.READ, K.USER_ROLE, S.ANY),
         Rule(R.ADMIN, A.READ, K.AUDIT_LOG, S.ANY),
+        # admin may requeue a job the AI service stopped (quota/unavailable); it sees only
+        # ids, status and the course code (app.resumable_jobs), never the job's content
+        Rule(R.ADMIN, A.RESUME, K.JOB, S.ANY),
         # hod: department-level oversight, no content edits
         Rule(R.HOD, A.READ, K.OFFERING, S.DEPARTMENT),
         Rule(R.HOD, A.READ, K.PROFILE, S.DEPARTMENT),

@@ -13,6 +13,7 @@ jobs:
   python:
     name: Python (ruff, mypy, pytest)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
@@ -27,6 +28,7 @@ jobs:
   web:
     name: Web (eslint, tsc, vitest, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: apps/web
@@ -45,18 +47,22 @@ jobs:
   database:
     name: Database (migrations, pgTAP, API end-to-end)
     runs-on: ubuntu-latest
+    timeout-minutes: 25  # a stuck step fails fast instead of holding CI for hours
     steps:
       - uses: actions/checkout@v5
       - uses: supabase/setup-cli@v1
         with:
           version: 3.4.0
       - run: supabase db start
-      - run: supabase test db
+        timeout-minutes: 10
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.13.10"
       - run: uv sync --frozen
-      # API + worker tests against the seeded database (they skip in the python job, fail here)
+      # Tests run on a separate `viit_test` database built from migrations + seed.
+      - run: uv run python supabase/scripts/test_db.py --pgtap
+        timeout-minutes: 5
       - run: uv run pytest
+        timeout-minutes: 10
         env:
           REQUIRE_DB: "1"

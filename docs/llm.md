@@ -65,7 +65,16 @@ differently from every other failure:
 
 The run keeps its LangGraph checkpoint and its valid `llm_calls`, so once the quota resets
 (midnight Pacific for Gemini) requeueing the same Procrastinate job resumes it: finished units
-are not called again. TODO: a "resume" action in the UI/API; today an operator requeues the job.
+are not called again.
+
+**Resume** (admin only): the web page *Stopped jobs* (`/admin/jobs`) lists jobs stopped with
+`LLM_QUOTA_EXHAUSTED` or `LLM_UNAVAILABLE` (`GET /jobs/resumable`). *Resume*
+(`POST /jobs/{id}/resume` -> SQL `app.resume_job`) puts the **same** Procrastinate row back to
+`todo` with fresh attempts. A parked job returned normally, so Procrastinate shows it as
+`succeeded`, which its own retry function does not accept. The execution goes back to `queued`.
+Its args still carry the execution id (= LangGraph thread id), so the run continues from its
+checkpoint. Every resume writes `job.resume` to `ops.audit_log`. Other error codes and jobs
+that are already queued are refused (409).
 
 Ordinary 429s (per-minute rate limits) are still retried with backoff and the server's retry
 hint; 503 (overloaded) still falls back as described above. `LLM_MAX_CONCURRENCY` (default 2)

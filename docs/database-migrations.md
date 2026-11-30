@@ -32,6 +32,9 @@ The migration was generated with:
 uv run procrastinate schema --read
 ```
 
+On Windows set `PYTHONIOENCODING=utf-8` before piping it into a file, or the console code page
+mangles non-ASCII characters (the first export had a Windows-1252 dash in a comment; fixed).
+
 wrapped as `create schema if not exists procrastinate; set search_path to procrastinate, pg_catalog;`
 … generated SQL … `reset search_path;` followed by the `worker_app` grants. The worker
 connects with `search_path=procrastinate` (see `viit_worker/app.py`).

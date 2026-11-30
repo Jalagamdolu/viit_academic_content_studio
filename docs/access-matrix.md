@@ -37,7 +37,7 @@ and a pgTAP assertion.
 | output_versions | read own | read own department | read approved/released | – | read; insert | – |
 | approvals | read; submit own | read; approve / request changes / release in own department, never where they had a hand | – | – | – | – |
 | ops.audit_log | insert as self | insert as self | insert as self | insert; read | insert as worker | – |
-| ops.workflow_executions (jobs) | read own | read own department's | – | – | read + write | – |
+| ops.workflow_executions (jobs) | read own | read own department's | – | resume via `app.resumable_jobs()` / `app.resume_job()` only (no direct read) | read + write | – |
 | ops.llm_calls | – | – | – | read | read + insert (append-only) | – |
 | exam schema | – | – | – | – | – | – |
 | procrastinate schema | via `app.enqueue_*` functions only | same | – | – | full | – |
@@ -60,6 +60,7 @@ database access (see ADR 0007).
 |---|---|---|---|---|
 | `POST /offerings/{id}/syllabus/uploads` | yes | only if assigned faculty | – | – |
 | `GET /jobs/{id}` | own jobs | department jobs | – | – |
+| `GET /jobs/resumable`, `POST /jobs/{id}/resume` (stopped by `LLM_QUOTA_EXHAUSTED` / `LLM_UNAVAILABLE`) | – | – | – | yes (ids, status, course code only; audit-logged) |
 | `GET /offerings/{id}/syllabus/versions`, `GET /syllabus-versions/{id}` | yes | read | confirmed/locked only | – |
 | `PUT /syllabus-versions/{id}/content` | draft only | – | – | – |
 | `POST /syllabus-versions/{id}/confirm` | rules must pass | – | – | – |

@@ -20,6 +20,11 @@ export function AppLayout() {
           <Link to="/offerings" className="text-sm underline-offset-4 hover:underline">
             Offerings
           </Link>
+          {me.data?.roles.some((r) => r.role === 'admin') && (
+            <Link to="/admin/jobs" className="text-sm underline-offset-4 hover:underline">
+              Stopped jobs
+            </Link>
+          )}
         </nav>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span>

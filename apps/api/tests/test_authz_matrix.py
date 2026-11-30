@@ -184,6 +184,11 @@ CASES: list[tuple[str, Action, Resource, bool]] = [
     ("hod_ece", A.READ, JOB_A, False),
     ("admin", A.READ, JOB_A, False),
     ("iqac", A.READ, JOB_A, False),
+    # --- resume a job stopped by the AI service: admin only (not even the owner)
+    ("admin", A.RESUME, JOB_A, True),
+    ("faculty_a", A.RESUME, JOB_A, False),
+    ("hod_cse", A.RESUME, JOB_A, False),
+    ("iqac", A.RESUME, JOB_A, False),
     # --- the uploaded file: owner only
     ("faculty_a", A.READ, FILE_A, True),
     ("hod_cse", A.READ, FILE_A, False),
@@ -236,7 +241,9 @@ def test_rule_table_invariants() -> None:
             assert rule.role == Role.HOD and rule.scope == Scope.DEPARTMENT
         # admin never touches course content
         if rule.role == Role.ADMIN:
-            assert rule.kind not in (Kind.COURSE_CONTENT, Kind.OUTPUT, Kind.SOURCE_FILE, Kind.JOB)
+            assert rule.kind not in (Kind.COURSE_CONTENT, Kind.OUTPUT, Kind.SOURCE_FILE)
+            # jobs: only the operational "resume", never reading them
+            assert rule.kind != Kind.JOB or rule.action == Action.RESUME
         # HoD department scope never includes content edits
         if rule.role == Role.HOD and rule.kind == Kind.COURSE_CONTENT:
             assert rule.action not in (

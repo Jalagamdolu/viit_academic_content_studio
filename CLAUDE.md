@@ -93,6 +93,7 @@ docs/           ADRs, open questions, migration notes
 **Database**
 - The database must be fully rebuildable from `supabase/migrations/` alone. **Nothing creates tables at startup** (not Procrastinate, not the LangGraph checkpointer). See `docs/database-migrations.md`.
 - One migration per change: `npx supabase migration new <name>`. Add pgTAP tests in `supabase/tests/` for RLS and grants.
+- Tests run on the separate `viit_test` database (rebuilt from migrations per run); never point tests at the dev database.
 - Exam data lives only in the `exam` schema and the sealed bucket.
 
 **Auth and access control** (Phase 2)
@@ -134,7 +135,7 @@ uv run mypy
 uv run pytest
 cd apps/web && pnpm install && pnpm lint && pnpm typecheck && pnpm test
 npx supabase db start                    # local Postgres with migrations applied
-npx supabase test db                     # pgTAP
+uv run python supabase/scripts/test_db.py --pgtap   # pgTAP on the test DB (viit_test)
 docker compose up --build                # caddy :8080 (CADDY_HTTP_PORT), api, worker, gotenberg
 REQUIRE_DB=1 uv run pytest               # include DB-backed API tests (fail if DB is down)
 ```
