@@ -32,6 +32,11 @@ PRICES: dict[str, tuple[Price, ...]] = {
         Price(date(2027, 1, 1), 1.50, 7.50),
         Price(date(2000, 1, 1), 0.75, 3.75),
     ),
+    # Flash-Lite (free-tier development chain). Read 2026-11-30 from
+    # https://aistudio.google.com/docs/pricing (Standard, paid tier).
+    "gemini-3.5-flash-lite": (Price(date(2000, 1, 1), 0.30, 2.50),),
+    # VERIFY: read from a summary of a truncated copy of the page, not the verbatim text.
+    "gemini-3.1-flash-lite": (Price(date(2000, 1, 1), 0.25, 1.50),),
     # Used only by tests with the fake client.
     "fake-model": (Price(date(2000, 1, 1), 1.00, 2.00),),
 }

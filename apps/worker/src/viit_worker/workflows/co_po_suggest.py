@@ -78,7 +78,7 @@ async def run_co_po_suggest(deps: WorkerDeps, matrix_id: UUID, execution_id: UUI
             },
             CoPoSuggestionV1,
             model=task.model,
-            fallback_model=task.fallback,
+            chain=task.chain,
             thinking_level=task.thinking_level,
             workflow_id=execution_id,
             node=NODE,

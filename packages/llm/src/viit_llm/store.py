@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -34,6 +35,7 @@ class LlmCallRecord:
     response: dict[str, Any] | None = None
     requested_model: str | None = None  # the task's primary model (model = who answered)
     thinking_level: str | None = None
+    created_at: datetime | None = None  # the client's clock (None: the database's now())
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,7 @@ class CallStore(Protocol):
     ) -> ReusableCall | None: ...
     async def tokens_used(self, workflow_id: UUID) -> int: ...
     async def record(self, call: LlmCallRecord) -> int: ...
+    async def quota_exhausted_models(self, since: datetime, until: datetime) -> set[str]: ...
 
 
 class PostgresCallStore:
@@ -86,9 +89,9 @@ class PostgresCallStore:
                 "insert into ops.llm_calls (workflow_id, node, item_key, attempt, model, "
                 "prompt_name, prompt_version, input_tokens, output_tokens, thinking_tokens, "
                 "latency_ms, cost_usd, schema_valid, rules_passed, error_code, retry_count, "
-                "sealed, response, requested_model, thinking_level) values "
+                "sealed, response, requested_model, thinking_level, created_at) values "
                 "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-                "%s, %s) "
+                "%s, %s, coalesce(%s, now())) "
                 "returning id",
                 (
                     call.workflow_id,
@@ -111,12 +114,25 @@ class PostgresCallStore:
                     None if call.sealed or call.response is None else Jsonb(call.response),
                     call.requested_model,
                     call.thinking_level,
+                    call.created_at,
                 ),
             )
             row = await cur.fetchone()
         if row is None:  # pragma: no cover
             raise RuntimeError("insert into ops.llm_calls returned no id")
         return int(row[0])
+
+    async def quota_exhausted_models(self, since: datetime, until: datetime) -> set[str]:
+        """Models that answered a daily-quota 429 in [since, until] (any workflow/process)."""
+        async with self._pool.connection() as conn:
+            cur = await conn.execute(
+                "select distinct model from ops.llm_calls "
+                "where error_code = 'LLM_QUOTA_EXHAUSTED' and created_at >= %s "
+                "and created_at <= %s",
+                (since, until),
+            )
+            rows = await cur.fetchall()
+        return {str(r[0]) for r in rows}
 
 
 @dataclass
@@ -150,3 +166,11 @@ class InMemoryCallStore:
     async def record(self, call: LlmCallRecord) -> int:
         self.rows.append(call if not call.sealed else replace(call, response=None))
         return len(self.rows)
+
+    async def quota_exhausted_models(self, since: datetime, until: datetime) -> set[str]:
+        return {
+            r.model
+            for r in self.rows
+            if r.error_code == "LLM_QUOTA_EXHAUSTED"
+            and (r.created_at is None or since <= r.created_at <= until)
+        }

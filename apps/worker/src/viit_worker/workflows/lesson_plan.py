@@ -368,7 +368,7 @@ def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
                 },
                 LessonPlanUnitV1,
                 model=llm_task.model,
-                fallback_model=llm_task.fallback,
+                chain=llm_task.chain,
                 thinking_level=llm_task.thinking_level,
                 workflow_id=UUID(task["execution_id"]),
                 node=task["node"],

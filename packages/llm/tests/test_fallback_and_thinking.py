@@ -149,13 +149,29 @@ def test_unknown_thinking_level_is_an_error() -> None:
         resolve_thinking_level("gemini-3.8-flash", "extreme")
 
 
-def test_daily_quota_is_not_retried_and_does_not_fall_back() -> None:
-    client, transport, store, events = client_with([DailyQuotaError(429, "PerDay-FreeTier")])
+def test_daily_quota_moves_to_the_next_model_without_retrying() -> None:
+    client, transport, store, events = client_with(
+        [DailyQuotaError(429, "PerDay-FreeTier"), {"ok": True}]
+    )
+    result = run(client, events)
+    assert result.value.ok
+    assert [c["model"] for c in transport.calls] == ["gemini-3.8-flash", "gemini-3.6-flash"]
+    assert [(r.model, r.error_code) for r in store.rows] == [
+        ("gemini-3.8-flash", "LLM_QUOTA_EXHAUSTED"),  # the failed request is logged
+        ("gemini-3.6-flash", None),  # the model that answered
+    ]
+    assert store.rows[-1].requested_model == "gemini-3.8-flash"
+
+
+def test_every_model_out_of_quota_parks() -> None:
+    client, transport, store, events = client_with(
+        [DailyQuotaError(429, "PerDay-FreeTier"), DailyQuotaError(429, "PerDay-FreeTier")]
+    )
     with pytest.raises(LlmError) as exc:
         run(client, events)
     assert exc.value.code == "LLM_QUOTA_EXHAUSTED" and not exc.value.transient
-    assert [c["model"] for c in transport.calls] == ["gemini-3.8-flash"]  # one request, no fallback
-    assert store.rows[-1].error_code == "LLM_QUOTA_EXHAUSTED"
+    assert [c["model"] for c in transport.calls] == ["gemini-3.8-flash", "gemini-3.6-flash"]
+    assert [r.error_code for r in store.rows] == ["LLM_QUOTA_EXHAUSTED"] * 2
 
 
 def test_ordinary_rate_limit_is_still_retried() -> None:
@@ -236,10 +252,13 @@ def test_concurrency_is_capped() -> None:
     assert peak == 2
 
 
-def test_daily_quota_callback_runs_before_the_error_is_recorded() -> None:
-    client, _, store, events = client_with([DailyQuotaError(429, "PerDay-FreeTier")])
+def test_daily_quota_callback_runs_when_the_chain_is_used_up() -> None:
+    client, _, store, events = client_with(
+        [DailyQuotaError(429, "PerDay-FreeTier"), DailyQuotaError(429, "PerDay-FreeTier")]
+    )
     seen: list[int] = []
     with pytest.raises(LlmError):
         run(client, events, on_daily_quota=lambda: seen.append(len(store.rows)))
-    assert seen == [0]  # synchronous, before the llm_calls row is written (an await)
+    # once, for the last model, synchronously before its llm_calls row is written
+    assert seen == [1]
     assert store.rows[-1].error_code == "LLM_QUOTA_EXHAUSTED"

@@ -159,7 +159,7 @@ async def plan_one(
             },
             LessonPlanUnitV1,
             model=task.model,
-            fallback_model=task.fallback,
+            chain=task.chain,
             thinking_level=task.thinking_level,
             workflow_id=workflow,
             node="eval_unit",
@@ -240,7 +240,7 @@ async def main_async(args: argparse.Namespace) -> int:
     task = settings.llm_task("lesson_plan")
     print(
         f"\nLesson plan eval - prompt {LESSON_PLAN_UNIT_V1.name}/{LESSON_PLAN_UNIT_V1.version}, "
-        f"model {task.model} (fallback {task.fallback}), thinking {task.thinking_level or 'default'}\n"
+        f"chain {' > '.join(task.chain)}, thinking {task.thinking_level or 'default'}\n"
     )
     print(
         f"{'case':<12} {'sessions':>8} {'buffers':>8} {'1st-try ok':>11} {'rounds':>7} {'final':>7} "

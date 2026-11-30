@@ -47,27 +47,45 @@ PDF input is billed as DOCUMENT tokens at the image rate (same as the input rate
 **Re-verify before relying on cost figures**, and update the table when Google changes it.
 Production uses the **paid** key only (rule 7).
 
-## Fallback model
-Each task has a primary and a fallback model (`GEMINI_MODEL_<TASK>` / `..._FALLBACK`). When the
-primary answers **503 (overloaded / "high demand")**, the wrapper makes 2 quick sub-second
-retries, then switches that call to the fallback. 429s and other 5xx do not trigger the switch.
-`ops.llm_calls.model` is the model that answered; `requested_model` is the task's primary.
+## Model chain (fallbacks)
+Each task has an **ordered chain** of models: `GEMINI_CHAIN_<TASK>` (comma-separated), or, when
+that is not set, `GEMINI_MODEL_<TASK>` followed by `GEMINI_MODEL_<TASK>_FALLBACK`. When a model
+answers **503 (overloaded / "high demand")**, the wrapper makes 2 quick sub-second retries,
+then moves that call to the next available model in the chain. Other 429s and 5xx do not move
+it. `ops.llm_calls.model` is the model that answered; `requested_model` is the chain's first.
+
+Free-tier development chain (local `.env` only, synthetic data only):
+
+```
+GEMINI_CHAIN_EXTRACTION=gemini-3.6-flash,gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite
+GEMINI_CHAIN_CO_PO=...same...
+GEMINI_CHAIN_LESSON_PLAN=...same...
+```
+
+The Flash-Lite models were checked against the key's model list (2026-11-30); prices and
+thinking levels are in `pricing.py` / `models.py` (3.1-flash-lite's price is still to be
+re-verified against the pricing page).
 While retrying, the job shows `status_detail = 'llm_busy'` ("AI service busy, retrying" in the UI).
 
 **Live runs so far (free tier, Nov 2026):** `gemini-3.8-flash` answered almost nothing. It was
 overloaded (503) or out of its daily quota in every live run, and `gemini-3.6-flash` (as the
-fallback) did the work. For local demos on the free key the local `.env` uses 3.6 as primary
-and 3.8 as fallback (the free quota is per model). The committed default (3.8 primary) stays
+fallback) did the work. For local demos on the free key the local `.env` uses the chain
+above (3.6, 3.8, then the Flash-Lite models; the free quota is per model). The committed default (3.8 primary) stays
 until we can measure both on a paid key; then we decide from `ops.llm_calls` success rates.
 
-## Quota guard
+## Quota guard (per model)
 A **daily-quota** error (HTTP 429 whose body carries a `google.rpc.QuotaFailure` with a per-day
 quota id, e.g. `GenerateRequestsPerDayPerProjectPerModel-FreeTier`) is not a 503 and is treated
-differently from every other failure:
-- no retry and **no fallback**: both would only burn requests against an empty quota;
-- one `ops.llm_calls` row with `error_code = LLM_QUOTA_EXHAUSTED`;
-- the job is **parked** as `needs_attention` with `error_code = LLM_QUOTA_EXHAUSTED`, without
-  using up its Procrastinate retries.
+differently from every other failure. Free quotas are **per model**, so:
+- that request is **not retried**; one `ops.llm_calls` row with `error_code =
+  LLM_QUOTA_EXHAUSTED` records it (with the model that refused);
+- **that model** is marked exhausted until the next reset (**midnight Pacific**, DST-aware)
+  and the call moves to the next model in the chain. Later calls skip it without sending a
+  request. Exhaustion is read back from `ops.llm_calls` (quota errors since the last reset),
+  so another worker process or a restarted worker does not spend a request rediscovering it;
+- only when **every** model in the chain is exhausted does the call fail with
+  `LLM_QUOTA_EXHAUSTED`, and the job is **parked** as `needs_attention` without using up its
+  Procrastinate retries. Nothing is sent once the whole chain is known to be used up.
 
 The run keeps its LangGraph checkpoint and its valid `llm_calls`, so once the quota resets
 (midnight Pacific for Gemini) requeueing the same Procrastinate job resumes it: finished units
@@ -100,6 +118,35 @@ per-minute limit.
 enough for a couple of test runs, not for development (one lesson plan is ~5 calls, plus
 extraction and CO–PO). Production must use the paid key (rule 7); the free tier also has
 different data-use terms.
+
+## Planned: a "groq" provider for development (not built; waiting for the go-ahead)
+Goal: a second free-tier source for development when every Gemini model is out of quota.
+Dev only: never in production (rule 7), synthetic data only.
+
+- **Where:** a second transport in `viit_llm/transport.py` (`GroqTransport`) behind the same
+  `Transport` protocol, selected per chain entry with a provider prefix, e.g.
+  `GEMINI_CHAIN_LESSON_PLAN=gemini-3.6-flash,...,groq:<model>`. `llm.py` keeps doing
+  retries, the chain, the quota guard, validation and logging; `ops.llm_calls.model` records
+  `groq:<model>`.
+- **API:** Groq's OpenAI-compatible Chat Completions endpoint over `httpx` (already a
+  dependency; no new SDK), key in `GROQ_API_KEY` (`.env.example` + `viit_core.config`).
+- **Structured output:** send our Pydantic model's JSON schema as
+  `response_format={"type": "json_schema", ...}` where the model supports it, and always
+  validate the reply with Pydantic exactly as today (one re-ask with the validation errors,
+  then `LLM_INVALID_JSON`). Schemas are generated from the same `viit_schemas.llm` classes.
+- **Input:** text only. PDFs are turned into text first with `pdfplumber` (scanned PDFs
+  without a text layer cannot use this provider: such a call is skipped to the next chain
+  entry, or fails with a clear error if it is last).
+- **Errors:** map Groq's 429 (rate/daily limits, read from its headers/body), 5xx and
+  timeouts onto the same `DailyQuotaError` / `TransientTransportError` /
+  `PermanentTransportError`, so the per-model quota guard and 503 handling work unchanged.
+- **Thinking and prices:** no `thinking_level` mapping (ignored); `pricing.py` gets the
+  provider's published prices (verified, not guessed) or the call is recorded without cost
+  if it has none.
+- **Tests:** `FakeTransport`-style tests for the error mapping and text-only input; the live
+  test gated like `test_live_gemini.py`.
+- **Open before building:** which Groq models, their free limits and data terms, and whether
+  JSON-schema output is supported for the chosen model.
 
 ## Thinking level
 Gemini 3.x Flash uses `thinking_level` (https://ai.google.dev/gemini-api/docs/thinking):

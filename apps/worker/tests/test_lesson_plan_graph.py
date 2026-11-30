@@ -15,6 +15,7 @@ import sys
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import psycopg
@@ -33,6 +34,20 @@ from viit_worker.tasks.module1 import process_co_po_suggest, process_lesson_plan
 
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
+
+class RunScopedCallStore(PostgresCallStore):
+    """Reads back only the quota errors of this test run. Production reads every quota
+    error since the last reset (global per model); tests share one database, and a
+    simulated quota error must not leak into the next test (or the next pytest run)."""
+
+    def __init__(self, pool: Any, not_before: datetime) -> None:
+        super().__init__(pool)
+        self.not_before = not_before
+
+    async def quota_exhausted_models(self, since: datetime, until: datetime) -> set[str]:
+        return await super().quota_exhausted_models(max(since, self.not_before), until)
+
 
 API_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql://api_app:api-app-local-only@127.0.0.1:54322/postgres"
@@ -237,7 +252,13 @@ class CoPoFake:
 
 
 async def _run(
-    transport: Any, *, budget: int = 1_000_000, fn: str = "plan", concurrency: int = 2, **kw: Any
+    transport: Any,
+    *,
+    budget: int = 1_000_000,
+    fn: str = "plan",
+    concurrency: int = 2,
+    days_ago: int = 0,
+    **kw: Any,
 ) -> Any:
     pool = create_pool(WORKER_URL, min_size=1, max_size=4)
     cp_pool = create_checkpointer_pool(WORKER_URL)
@@ -256,6 +277,7 @@ async def _run(
     async def no_sleep(_: float) -> None:
         return None
 
+    started = datetime.now(UTC) - timedelta(days=days_ago)
     deps = WorkerDeps(
         settings=settings,
         pool=pool,
@@ -263,10 +285,13 @@ async def _run(
         converter=None,  # type: ignore[arg-type]
         llm=LlmClient(
             transport=transport,
-            store=PostgresCallStore(pool),
+            store=RunScopedCallStore(pool, not_before=started),
             run_token_budget=budget,
             sleep=no_sleep,
             max_concurrency=concurrency,
+            # Simulated quota errors are stamped "days ago" (before the last reset), so other
+            # tests on the shared database never see fake-model as used up.
+            today=lambda: datetime.now(UTC) - timedelta(days=days_ago),
         ),
         checkpointer=create_checkpointer(cp_pool),
         checkpointer_pool=cp_pool,
@@ -466,7 +491,7 @@ def test_daily_quota_parks_the_job_and_the_same_run_resumes_later(
         behaviour={1: ["in_flight"], 2: ["in_flight"], 3: ["quota_mid_flight"]},
         in_flight_units=2,
     )
-    assert run_plan(first, ids, ex, concurrency=3) == "needs_attention"  # parked
+    assert run_plan(first, ids, ex, concurrency=3, days_ago=2) == "needs_attention"  # parked
     job = execution(ex)
     assert (job["status"], job["error"]) == ("needs_attention", "LLM_QUOTA_EXHAUSTED")
     assert sorted(first.calls) == [(1, False), (2, False), (3, False)]  # one request each
@@ -495,7 +520,7 @@ def test_units_waiting_for_a_slot_skip_their_call_once_the_quota_is_used_up(
     """One request slot: the first unit hits the quota; the others don't send anything."""
     ids, ex = plan_job
     first = PlanFake(behaviour={1: ["quota"], 2: ["quota"], 3: ["quota"]})
-    assert run_plan(first, ids, ex, concurrency=1) == "needs_attention"
+    assert run_plan(first, ids, ex, concurrency=1, days_ago=2) == "needs_attention"
     assert len(first.calls) == 1  # whichever unit went first; no more requests after it
     assert [r[2] for r in llm_rows(ex)] == ["LLM_QUOTA_EXHAUSTED"]  # skipped = not sent/logged
 

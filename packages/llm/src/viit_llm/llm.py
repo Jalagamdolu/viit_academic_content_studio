@@ -6,10 +6,14 @@ What it guarantees
   (field paths and messages only); a second failure raises LLM_INVALID_JSON.
 - Transport retries: only on 429 / 5xx / timeouts, exponential backoff with full jitter,
   honouring the server's retry hint, at most `max_attempts` (4) attempts per model.
-- Fallback: on 503 (overloaded) the primary gets 2 quick retries, then the call
-  switches to the task's fallback model. ops.llm_calls records which model answered.
-- Quota guard: a daily-quota 429 is neither retried nor sent to the fallback; it raises
-  LLM_QUOTA_EXHAUSTED at once and the job is parked as needs_attention.
+- Model chain: each task has an ordered chain of models (GEMINI_CHAIN_<TASK>; default
+  primary + fallback). On 503 (overloaded) a model gets 2 quick retries, then the call
+  moves to the next available model. ops.llm_calls records which model answered.
+- Quota guard (per model): a daily-quota 429 is not retried; it marks THAT model exhausted
+  until the next reset (midnight Pacific) and the call moves on to the next model in the
+  chain. Only when every model in the chain is exhausted does it raise
+  LLM_QUOTA_EXHAUSTED (the job is parked as needs_attention). Exhaustion is also read
+  back from ops.llm_calls, so other processes and restarts skip used-up models.
 - Thinking: a per-task `thinking_level`, mapped to what each model supports.
 - Per-run token budget: checked before every call against ops.llm_calls for the workflow;
   exceeding it raises LLM_BUDGET_EXCEEDED.
@@ -28,9 +32,10 @@ import random
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ValidationError
 from viit_core.logging import get_logger
@@ -60,11 +65,29 @@ MAX_ATTEMPTS = 4
 BACKOFF_BASE_S = 1.0
 BACKOFF_CAP_S = 30.0
 RETRY_HINT_CAP_S = 60.0
-QUICK_RETRIES = 2  # quick retries on an overloaded primary before using the fallback
+QUICK_RETRIES = 2  # quick retries on an overloaded model before moving down the chain
 QUICK_RETRY_CAP_S = 1.0
 DEFAULT_MAX_CONCURRENCY = 2
 
 EventHook = Callable[[str], Awaitable[None]]
+QUOTA_TZ = ZoneInfo("America/Los_Angeles")  # Gemini daily quotas reset at midnight Pacific
+
+
+def last_quota_reset(now: datetime) -> datetime:
+    """The most recent midnight Pacific at or before `now` (UTC)."""
+    local = now.astimezone(QUOTA_TZ)
+    return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+
+
+def next_quota_reset(now: datetime) -> datetime:
+    local = now.astimezone(QUOTA_TZ) + timedelta(days=1)
+    return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+
+
+def model_chain(model: str, fallback: str | None, chain: Sequence[str] | None) -> list[str]:
+    """The ordered, de-duplicated chain for a call."""
+    models = list(chain) if chain else [model, *([fallback] if fallback else [])]
+    return list(dict.fromkeys(m for m in models if m))
 
 
 @dataclass(frozen=True)
@@ -114,6 +137,24 @@ class LlmClient:
         # At most this many Gemini requests in flight per process (eases rate limits when
         # a workflow fans out one call per unit).
         self._slots = asyncio.Semaphore(max(1, max_concurrency))
+        # model -> when its daily quota resets (UTC); shared by every call of this client
+        self._exhausted_until: dict[str, datetime] = {}
+
+    def _is_exhausted(self, model: str) -> bool:
+        until = self._exhausted_until.get(model)
+        return until is not None and self._today() < until
+
+    def _mark_exhausted(self, model: str) -> None:
+        self._exhausted_until[model] = next_quota_reset(self._today())
+
+    async def _load_exhausted(self) -> None:
+        """Pick up quota errors recorded since the last reset (other processes, restarts)."""
+        now = self._today()
+        for model in await self._store.quota_exhausted_models(last_quota_reset(now), now):
+            self._exhausted_until.setdefault(model, next_quota_reset(now))
+
+    def exhausted_models(self) -> set[str]:
+        return {m for m in self._exhausted_until if self._is_exhausted(m)}
 
     async def generate[T: BaseModel](
         self,
@@ -129,6 +170,7 @@ class LlmClient:
         sealed: bool = False,
         files: Sequence[FilePart] | None = None,
         fallback_model: str | None = None,
+        chain: Sequence[str] | None = None,
         thinking_level: str | None = None,
         on_event: EventHook | None = None,
         go_ahead: Callable[[], bool] | None = None,
@@ -136,13 +178,15 @@ class LlmClient:
     ) -> LlmResult[T]:
         """Return a validated `response_schema` instance or raise LlmError.
 
-        `fallback_model`: used for this call when `model` is overloaded (503) after
-        QUICK_RETRIES quick retries. `thinking_level` is mapped to the nearest level each
-        model supports. `on_event("llm_busy" | "llm_ok")` lets the caller show status.
+        `chain`: the ordered models to use (default: `model`, then `fallback_model`). A model
+        that is overloaded (503, after QUICK_RETRIES quick retries) or out of daily quota
+        hands the call to the next model in the chain. `thinking_level` is mapped to the
+        nearest level each model supports. `on_event("llm_busy" | "llm_ok")` lets the
+        caller show status.
         `go_ahead()` is checked once a concurrency slot is free, right before each request;
         False raises LlmError(LLM_SKIPPED) without sending anything. `on_daily_quota()` runs
-        synchronously the moment a daily-quota error comes back, before the next queued call
-        can check `go_ahead`.
+        synchronously the moment the LAST model in the chain is found out of quota, before
+        the next queued call can check `go_ahead`.
         """
         ctx = {
             "workflow_id": str(workflow_id),
@@ -168,6 +212,8 @@ class LlmClient:
 
         prompt = prompt_ref.render(inputs)
         files = list(files or [])
+        models = model_chain(model, fallback_model, chain)
+        await self._load_exhausted()
 
         def base_record(answered_by: str = model, **kw: Any) -> LlmCallRecord:
             return LlmCallRecord(
@@ -181,6 +227,7 @@ class LlmClient:
                 prompt_version=prompt_ref.version,
                 sealed=sealed,
                 thinking_level=resolve_thinking_level(answered_by, thinking_level),
+                created_at=self._today(),
                 **kw,
             )
 
@@ -195,8 +242,7 @@ class LlmClient:
             text = prompt if last_summary is None else _repair_prompt(prompt, last_summary)
             started = time.perf_counter()
             result, retries, answered_by = await self._call_with_retries(
-                model=model,
-                fallback_model=fallback_model,
+                models=models,
                 thinking_level=thinking_level,
                 prompt=text,
                 files=files,
@@ -266,8 +312,7 @@ class LlmClient:
     async def _call_with_retries(
         self,
         *,
-        model: str,
-        fallback_model: str | None,
+        models: list[str],
         thinking_level: str | None,
         prompt: str,
         files: Sequence[FilePart],
@@ -278,16 +323,32 @@ class LlmClient:
         go_ahead: Callable[[], bool] | None = None,
         on_daily_quota: Callable[[], None] | None = None,
     ) -> tuple[TransportResult, int, str]:
-        """Call the transport with retries; returns (result, retries, model that answered).
+        """Call the transport along the model chain; returns (result, retries, model).
 
-        - 503 (overloaded) on the primary with a fallback configured: QUICK_RETRIES quick
-          retries (sub-second), then switch to the fallback for the rest of this call.
+        - 503 (overloaded): QUICK_RETRIES quick retries (sub-second), then the next available
+          model in the chain for the rest of this call.
+        - Daily-quota 429: that model is marked exhausted until the next reset (no retry) and
+          the call moves to the next available model; none left -> LLM_QUOTA_EXHAUSTED.
         - Other transient errors (429, 5xx, timeouts): exponential backoff with jitter,
           honouring retry hints, at most `max_attempts` attempts on the current model.
         """
         if self._transport is None:  # pragma: no cover - checked in generate()
             raise LlmError(LLM_NOT_CONFIGURED)
-        current = model
+
+        def available(after: str | None = None) -> str | None:
+            start = 0 if after is None else models.index(after) + 1
+            return next((m for m in models[start:] if not self._is_exhausted(m)), None)
+
+        def all_exhausted() -> LlmError:
+            if on_daily_quota is not None:
+                on_daily_quota()  # synchronous: queued calls must see it before they send
+            log.warning("llm.chain_exhausted", chain=models, **ctx)
+            return LlmError(LLM_QUOTA_EXHAUSTED, "every model in the chain is out of daily quota")
+
+        first = available()
+        if first is None:
+            raise all_exhausted()  # nothing sent, so nothing to record
+        current = first
         attempts_on_current = 0
         retries = 0
         busy = False
@@ -298,6 +359,11 @@ class LlmClient:
                     if go_ahead is not None and not go_ahead():
                         log.info("llm.skipped", **ctx)
                         raise LlmError(LLM_SKIPPED, "not sent: the caller stopped further calls")
+                    if self._is_exhausted(current):  # a parallel call just used it up
+                        nxt = available()
+                        if nxt is None:
+                            raise all_exhausted()
+                        current, attempts_on_current = nxt, 1
                     result = await self._transport.generate(
                         model=current,
                         prompt=prompt,
@@ -313,17 +379,12 @@ class LlmClient:
                 if not busy and on_event is not None:
                     await on_event("llm_busy")
                 busy = True
-                can_fall_back = bool(
-                    exc.status == 503
-                    and fallback_model
-                    and current == model
-                    and fallback_model != model
-                )
-                if can_fall_back and attempts_on_current > QUICK_RETRIES:
-                    log.warning("llm.fallback", from_model=current, to_model=fallback_model, **ctx)
-                    current, attempts_on_current = str(fallback_model), 0
+                nxt = available(current) if exc.status == 503 else None
+                if nxt is not None and attempts_on_current > QUICK_RETRIES:
+                    log.warning("llm.fallback", from_model=current, to_model=nxt, **ctx)
+                    current, attempts_on_current = nxt, 0
                     continue
-                if not can_fall_back and attempts_on_current >= self._max_attempts:
+                if nxt is None and attempts_on_current >= self._max_attempts:
                     await self._store.record(
                         record(current, error_code=LLM_UNAVAILABLE, retry_count=retries - 1)
                     )
@@ -333,7 +394,7 @@ class LlmClient:
                     ) from None
                 delay = (
                     self._rng.uniform(0, QUICK_RETRY_CAP_S)
-                    if can_fall_back
+                    if nxt is not None
                     else self._backoff(attempts_on_current, exc.retry_after_s)
                 )
                 log.info(
@@ -346,15 +407,24 @@ class LlmClient:
                 )
                 await self._sleep(delay)
             except DailyQuotaError as exc:
-                # Quota guard: a used-up daily quota is not retried and does not fall back
-                # (both would only burn requests); the caller parks the job.
-                if on_daily_quota is not None:
-                    on_daily_quota()  # before any await: queued calls must see it first
+                # Quota guard: never retry a used-up daily quota. Mark THIS model (before any
+                # await, so parallel calls skip it), record the failed request, move on.
+                self._mark_exhausted(current)
+                nxt = available(current) or available()
+                error = all_exhausted() if nxt is None else None
                 await self._store.record(
                     record(current, error_code=LLM_QUOTA_EXHAUSTED, retry_count=retries)
                 )
-                log.warning("llm.quota_exhausted", quota=exc.quota_id, model_tried=current, **ctx)
-                raise LlmError(LLM_QUOTA_EXHAUSTED, exc.quota_id, transient=False) from None
+                log.warning(
+                    "llm.quota_exhausted",
+                    quota=exc.quota_id,
+                    model_tried=current,
+                    next_model=nxt,
+                    **ctx,
+                )
+                if error is not None:
+                    raise error from None
+                current, attempts_on_current = str(nxt), 0
             except PermanentTransportError as exc:
                 await self._store.record(
                     record(current, error_code=LLM_REQUEST_REJECTED, retry_count=retries)

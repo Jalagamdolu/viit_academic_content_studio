@@ -16,8 +16,9 @@ Environment = Literal["local", "test", "staging", "production"]
 
 
 class LlmTaskConfig(BaseModel):
-    model: str
-    fallback: str | None = None
+    model: str  # first model of the chain (recorded as requested_model)
+    fallback: str | None = None  # second model of the chain, if any
+    chain: list[str]  # every model, in order (see viit_llm: model chain)
     thinking_level: str | None = None
 
 
@@ -62,6 +63,12 @@ class Settings(BaseModel):
     gemini_model_lesson_plan: str = "gemini-3.8-flash"
     gemini_model_lesson_plan_fallback: str = "gemini-3.6-flash"
     gemini_thinking_lesson_plan: str = "low"
+    # Optional ordered chain per task, comma-separated (GEMINI_CHAIN_<TASK>); when empty
+    # the chain is the model and its fallback above. Free quotas are per model, so a longer
+    # chain keeps free-tier development going (docs/llm.md).
+    gemini_chain_extraction: tuple[str, ...] = ()
+    gemini_chain_co_po: tuple[str, ...] = ()
+    gemini_chain_lesson_plan: tuple[str, ...] = ()
     llm_run_token_budget: int = 200_000
     llm_max_concurrency: int = 2  # Gemini requests in flight per process
     llm_timeout_s: float = 120.0
@@ -116,10 +123,20 @@ class Settings(BaseModel):
     sentry_dsn: str = ""
 
     def llm_task(self, task: str) -> LlmTaskConfig:
-        """Model, fallback and thinking level for 'extraction' | 'co_po' | 'lesson_plan'."""
+        """Model chain and thinking level for 'extraction' | 'co_po' | 'lesson_plan'."""
+        chain = list(getattr(self, f"gemini_chain_{task}")) or [
+            m
+            for m in (
+                getattr(self, f"gemini_model_{task}"),
+                getattr(self, f"gemini_model_{task}_fallback"),
+            )
+            if m
+        ]
+        chain = list(dict.fromkeys(chain))
         return LlmTaskConfig(
-            model=getattr(self, f"gemini_model_{task}"),
-            fallback=getattr(self, f"gemini_model_{task}_fallback") or None,
+            model=chain[0] if chain else "",
+            fallback=chain[1] if len(chain) > 1 else None,
+            chain=chain,
             thinking_level=getattr(self, f"gemini_thinking_{task}") or None,
         )
 
@@ -139,6 +156,10 @@ class Settings(BaseModel):
 
 def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default)
+
+
+def _env_list(name: str) -> tuple[str, ...]:
+    return tuple(p.strip() for p in _env(name).split(",") if p.strip())
 
 
 def load_settings() -> Settings:
@@ -175,6 +196,9 @@ def load_settings() -> Settings:
             "GEMINI_MODEL_LESSON_PLAN_FALLBACK", "gemini-3.6-flash"
         ),
         gemini_thinking_lesson_plan=_env("GEMINI_THINKING_LESSON_PLAN", "low"),
+        gemini_chain_extraction=_env_list("GEMINI_CHAIN_EXTRACTION"),
+        gemini_chain_co_po=_env_list("GEMINI_CHAIN_CO_PO"),
+        gemini_chain_lesson_plan=_env_list("GEMINI_CHAIN_LESSON_PLAN"),
         job_queue=_env("JOB_QUEUE", "default"),
         co_po_averaging_method=_env("CO_PO_AVERAGING_METHOD", "mean_nonzero"),
         llm_run_token_budget=int(_env("LLM_RUN_TOKEN_BUDGET", "200000")),

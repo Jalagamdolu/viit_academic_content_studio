@@ -289,7 +289,7 @@ async def run_syllabus_extraction(
             {},
             SyllabusExtractionV1,
             model=task.model,
-            fallback_model=task.fallback,
+            chain=task.chain,
             thinking_level=task.thinking_level,
             on_event=busy_hook(deps, execution_id),
             workflow_id=execution_id,
