@@ -54,6 +54,12 @@ retries, then switches that call to the fallback. 429s and other 5xx do not trig
 `ops.llm_calls.model` is the model that answered; `requested_model` is the task's primary.
 While retrying, the job shows `status_detail = 'llm_busy'` ("AI service busy, retrying" in the UI).
 
+**Live runs so far (free tier, Nov 2026):** `gemini-3.8-flash` answered almost nothing. It was
+overloaded (503) or out of its daily quota in every live run, and `gemini-3.6-flash` (as the
+fallback) did the work. For local demos on the free key the local `.env` uses 3.6 as primary
+and 3.8 as fallback (the free quota is per model). The committed default (3.8 primary) stays
+until we can measure both on a paid key; then we decide from `ops.llm_calls` success rates.
+
 ## Quota guard
 A **daily-quota** error (HTTP 429 whose body carries a `google.rpc.QuotaFailure` with a per-day
 quota id, e.g. `GenerateRequestsPerDayPerProjectPerModel-FreeTier`) is not a 503 and is treated
