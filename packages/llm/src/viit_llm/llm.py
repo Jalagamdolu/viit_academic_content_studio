@@ -37,6 +37,7 @@ from viit_llm.errors import (
     LLM_BUDGET_EXCEEDED,
     LLM_INVALID_JSON,
     LLM_NOT_CONFIGURED,
+    LLM_QUOTA_EXHAUSTED,
     LLM_REQUEST_REJECTED,
     LLM_UNAVAILABLE,
     LlmError,
@@ -57,6 +58,7 @@ BACKOFF_CAP_S = 30.0
 RETRY_HINT_CAP_S = 60.0
 QUICK_RETRIES = 2  # quick retries on an overloaded primary before using the fallback
 QUICK_RETRY_CAP_S = 1.0
+DEFAULT_MAX_CONCURRENCY = 2
 
 EventHook = Callable[[str], Awaitable[None]]
 
@@ -96,6 +98,7 @@ class LlmClient:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         rng: random.Random | None = None,
         today: Callable[[], datetime] = lambda: datetime.now(UTC),
+        max_concurrency: int = DEFAULT_MAX_CONCURRENCY,
     ) -> None:
         self._transport = transport
         self._store = store
@@ -104,6 +107,9 @@ class LlmClient:
         self._sleep = sleep
         self._rng = rng or random.Random()  # noqa: S311 - jitter, not security
         self._today = today
+        # At most this many Gemini requests in flight per process (eases rate limits when
+        # a workflow fans out one call per unit).
+        self._slots = asyncio.Semaphore(max(1, max_concurrency))
 
     async def generate[T: BaseModel](
         self,
@@ -274,13 +280,14 @@ class LlmClient:
         while True:
             attempts_on_current += 1
             try:
-                result = await self._transport.generate(
-                    model=current,
-                    prompt=prompt,
-                    files=files,
-                    response_schema=schema,
-                    thinking_level=resolve_thinking_level(current, thinking_level),
-                )
+                async with self._slots:
+                    result = await self._transport.generate(
+                        model=current,
+                        prompt=prompt,
+                        files=files,
+                        response_schema=schema,
+                        thinking_level=resolve_thinking_level(current, thinking_level),
+                    )
                 if busy and on_event is not None:
                     await on_event("llm_ok")
                 return result, retries, current
@@ -289,16 +296,33 @@ class LlmClient:
                 if not busy and on_event is not None:
                     await on_event("llm_busy")
                 busy = True
+                # A 429 whose retry hint is longer than we would ever wait is a used-up quota
+                # (e.g. a daily limit): waiting is pointless, so fall back now or fail fast.
+                quota_exhausted = exc.status == 429 and (exc.retry_after_s or 0) > RETRY_HINT_CAP_S
                 can_fall_back = bool(
-                    exc.status == 503
+                    (exc.status == 503 or quota_exhausted)
                     and fallback_model
                     and current == model
                     and fallback_model != model
                 )
-                if can_fall_back and attempts_on_current > QUICK_RETRIES:
-                    log.warning("llm.fallback", from_model=current, to_model=fallback_model, **ctx)
+                if can_fall_back and (quota_exhausted or attempts_on_current > QUICK_RETRIES):
+                    log.warning(
+                        "llm.fallback",
+                        from_model=current,
+                        to_model=fallback_model,
+                        reason="quota" if quota_exhausted else "overloaded",
+                        **ctx,
+                    )
                     current, attempts_on_current = str(fallback_model), 0
                     continue
+                if quota_exhausted:
+                    await self._store.record(
+                        record(current, error_code=LLM_QUOTA_EXHAUSTED, retry_count=retries - 1)
+                    )
+                    log.warning("llm.quota_exhausted", answered_by=current, **ctx)
+                    raise LlmError(
+                        LLM_QUOTA_EXHAUSTED, f"retry after {exc.retry_after_s:.0f}s", transient=True
+                    ) from None
                 if not can_fall_back and attempts_on_current >= self._max_attempts:
                     await self._store.record(
                         record(current, error_code=LLM_UNAVAILABLE, retry_count=retries - 1)

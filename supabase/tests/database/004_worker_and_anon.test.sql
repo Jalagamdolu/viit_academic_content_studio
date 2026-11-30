@@ -27,10 +27,10 @@ select is(public.affected_rows($q$update app.lesson_sessions set title = 'x'
   where lesson_plan_id = '1e000000-0000-4000-8000-000000000002'$q$), 0,
   'worker cannot edit an approved lesson plan');
 select lives_ok($$insert into app.co_po_mappings (course_outcome_id, program_outcome_id, level, set_by)
-  select 'c0c00000-0000-4000-8000-000000000001', id, 2, 'ai' from app.program_outcomes where code = 'PO1'$$,
-  'worker writes AI CO-PO suggestions');
+  select 'c0c00000-0000-4000-8000-000000000002', id, 2, 'ai' from app.program_outcomes where code = 'PO1'$$,
+  'worker writes AI CO-PO suggestions into a draft matrix');
 select throws_ok($$insert into app.co_po_mappings (course_outcome_id, program_outcome_id, level, set_by)
-  select 'c0c00000-0000-4000-8000-000000000001', id, 2, 'faculty' from app.program_outcomes where code = 'PO2'$$,
+  select 'c0c00000-0000-4000-8000-000000000002', id, 2, 'faculty' from app.program_outcomes where code = 'PO2'$$,
   '42501', null, 'worker cannot write faculty-confirmed mappings');
 select throws_ok($$insert into app.approvals (offering_id, entity_type, entity_id, entity_version, from_state, to_state, actor_id)
   values ('e0000000-0000-4000-8000-000000000001', 'lesson_plan', '1e000000-0000-4000-8000-000000000001', 1,

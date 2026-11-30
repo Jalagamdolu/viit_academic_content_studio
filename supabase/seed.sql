@@ -70,25 +70,42 @@ insert into app.user_roles (user_id, role, department_id) values
   ('a0000000-0000-4000-8000-000000000006', 'admin',   null),
   ('a0000000-0000-4000-8000-000000000007', 'faculty', 'd0000000-0000-4000-8000-000000000001');
 
+-- Synthetic outcomes. TODO(VIIT) #5: the real PO/PSO lists per programme.
 insert into app.program_outcomes (program_id, code, statement) values
-  ('b1000000-0000-4000-8000-000000000001', 'PO1', 'Synthetic programme outcome one.'),
-  ('b1000000-0000-4000-8000-000000000001', 'PO2', 'Synthetic programme outcome two.');
+  ('b1000000-0000-4000-8000-000000000001', 'PO1', 'Synthetic PO: apply knowledge of computing fundamentals.'),
+  ('b1000000-0000-4000-8000-000000000001', 'PO2', 'Synthetic PO: analyse problems and identify requirements.'),
+  ('b1000000-0000-4000-8000-000000000001', 'PO3', 'Synthetic PO: design solutions and components.'),
+  ('b1000000-0000-4000-8000-000000000001', 'PO4', 'Synthetic PO: investigate using experiments and data.'),
+  ('b1000000-0000-4000-8000-000000000001', 'PO5', 'Synthetic PO: use modern tools appropriately.'),
+  ('b1000000-0000-4000-8000-000000000001', 'PO6', 'Synthetic PO: communicate effectively in teams.');
 insert into app.pso (program_id, code, statement) values
-  ('b1000000-0000-4000-8000-000000000001', 'PSO1', 'Synthetic programme-specific outcome.');
+  ('b1000000-0000-4000-8000-000000000001', 'PSO1', 'Synthetic PSO: build efficient software systems.'),
+  ('b1000000-0000-4000-8000-000000000001', 'PSO2', 'Synthetic PSO: apply data structures to real problems.');
 
--- ---------------------------------------------------------------- calendar (10 days)
-insert into app.academic_calendars (id, name, academic_year, semester, start_date, end_date) values
+-- ---------------------------------------------------------------- calendar (one synthetic term)
+-- Classes 4 Jan - 24 Apr 2027; mid-term exam week 22-27 Feb; end exams from 26 Apr.
+-- Sundays and four synthetic holidays are off; Saturdays have 4 periods.
+-- TODO(VIIT) #3: the real academic calendar and its source.
+insert into app.academic_calendars (id, name, academic_year, semester, start_date, end_date, last_instruction_date) values
   ('ca000000-0000-4000-8000-000000000001', 'Test Calendar 2026-27 Sem 3', '2026-27', 3,
-   '2027-01-04', '2027-01-15');
+   '2027-01-04', '2027-05-08', '2027-04-24');
 
-insert into app.calendar_days (calendar_id, date, day_type, periods)
+insert into app.calendar_days (calendar_id, date, day_type, periods, note)
 select 'ca000000-0000-4000-8000-000000000001', d::date,
        case when extract(isodow from d) = 7 then 'holiday'
-            when d::date = '2027-01-14' then 'holiday'
-            when d::date = '2027-01-15' then 'exam'
+            when d::date in ('2027-01-14', '2027-01-26', '2027-03-22', '2027-04-14') then 'holiday'
+            when d::date between '2027-02-22' and '2027-02-27' then 'exam'
+            when d::date >= '2027-04-26' then 'exam'
             else 'working' end::app.day_type,
-       case when extract(isodow from d) = 7 or d::date in ('2027-01-14', '2027-01-15') then 0 else 6 end
-from generate_series('2027-01-04'::date, '2027-01-15'::date, interval '1 day') as d;
+       case when extract(isodow from d) = 7
+              or d::date in ('2027-01-14', '2027-01-26', '2027-03-22', '2027-04-14')
+              or d::date between '2027-02-22' and '2027-02-27'
+              or d::date >= '2027-04-26' then 0
+            when extract(isodow from d) = 6 then 4
+            else 7 end,
+       case when d::date in ('2027-01-14', '2027-01-26', '2027-03-22', '2027-04-14') then 'Synthetic holiday'
+            when d::date between '2027-02-22' and '2027-02-27' then 'Mid-term exams' end
+from generate_series('2027-01-04'::date, '2027-05-08'::date, interval '1 day') as d;
 
 -- ---------------------------------------------------------------- courses and offerings
 insert into app.courses (id, department_id, program_id, regulation_id, code, title, credits) values
@@ -104,6 +121,17 @@ insert into app.course_offerings (id, course_id, academic_year, semester, sectio
    'a0000000-0000-4000-8000-000000000001', 'ca000000-0000-4000-8000-000000000001'),
   ('e0000000-0000-4000-8000-000000000002', 'c1000000-0000-4000-8000-000000000002', '2026-27', 3, 'A',
    'a0000000-0000-4000-8000-000000000002', 'ca000000-0000-4000-8000-000000000001');
+
+-- Weekly timetable (synthetic). TODO(VIIT) #3: the real timetable source.
+insert into app.offering_timetable_slots (offering_id, weekday, start_period, periods, kind) values
+  ('e0000000-0000-4000-8000-000000000001', 1, 2, 1, 'theory'),
+  ('e0000000-0000-4000-8000-000000000001', 2, 3, 1, 'theory'),
+  ('e0000000-0000-4000-8000-000000000001', 3, 1, 1, 'theory'),
+  ('e0000000-0000-4000-8000-000000000001', 5, 4, 1, 'theory'),
+  ('e0000000-0000-4000-8000-000000000001', 4, 5, 3, 'lab'),
+  ('e0000000-0000-4000-8000-000000000002', 2, 1, 1, 'theory'),
+  ('e0000000-0000-4000-8000-000000000002', 4, 2, 1, 'theory'),
+  ('e0000000-0000-4000-8000-000000000002', 5, 1, 1, 'theory');
 
 -- ---------------------------------------------------------------- content
 -- Offering A (CSE, faculty_a): everything still draft.
@@ -129,9 +157,15 @@ insert into app.syllabus_versions (id, offering_id, version, status, created_by,
    'a0000000-0000-4000-8000-000000000002', '{"rules_version": "syllabus-rules-v1", "passed": true, "issues": []}');
 insert into app.units (id, syllabus_version_id, number, title, planned_hours, position) values
   ('0a000000-0000-4000-8000-000000000002', '5a000000-0000-4000-8000-000000000002', 1, 'Synthetic Unit B1', 8, 1);
+insert into app.course_outcomes (id, syllabus_version_id, code, statement, position) values
+  ('c0c00000-0000-4000-8000-000000000002', '5a000000-0000-4000-8000-000000000002', 'CO1', 'Synthetic ECE outcome.', 1);
 update app.syllabus_versions set status = 'locked', confirmed_at = now(),
   confirmed_by = 'a0000000-0000-4000-8000-000000000002'
  where id = '5a000000-0000-4000-8000-000000000002';
+-- A draft CO-PO matrix on the locked ECE syllabus.
+insert into app.co_po_matrices (id, offering_id, syllabus_version_id, created_by) values
+  ('3a000000-0000-4000-8000-000000000002', 'e0000000-0000-4000-8000-000000000002',
+   '5a000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000002');
 insert into app.lesson_plans (id, offering_id, syllabus_version_id, version, status, created_by) values
   ('1e000000-0000-4000-8000-000000000002', 'e0000000-0000-4000-8000-000000000002',
    '5a000000-0000-4000-8000-000000000002', 1, 'approved', 'a0000000-0000-4000-8000-000000000002');

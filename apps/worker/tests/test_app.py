@@ -8,6 +8,8 @@ def test_app_registers_namespaced_tasks() -> None:
     # The API's SQL enqueue function defers exactly this task name.
     assert "viit:syllabus_extract" in app.tasks
     assert "viit:retry_stalled_jobs" in app.tasks
+    assert "viit:co_po_suggest" in app.tasks
+    assert "viit:lesson_plan_generate" in app.tasks
 
 
 @pytest.mark.parametrize("user", ["postgres", "service_role", "supabase_admin"])

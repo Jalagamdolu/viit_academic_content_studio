@@ -146,7 +146,7 @@ async def run(args: argparse.Namespace) -> int:
 
     if args.langsmith:
         try:
-            import langsmith  # type: ignore[import-not-found]  # noqa: F401
+            import langsmith  # noqa: F401
         except ImportError:
             print(
                 "\n--langsmith: the `langsmith` package is not installed (not a project dependency); "

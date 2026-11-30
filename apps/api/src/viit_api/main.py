@@ -23,7 +23,16 @@ from viit_core.logging import bind_correlation_id, configure_logging, get_logger
 from viit_core.storage import Storage, SupabaseStorage
 
 from viit_api.auth import TokenVerifier
-from viit_api.routers import courses, departments, health, jobs, me, offerings, syllabus
+from viit_api.routers import (
+    courses,
+    departments,
+    health,
+    jobs,
+    me,
+    module1,
+    offerings,
+    syllabus,
+)
 
 log = get_logger("viit_api")
 
@@ -150,6 +159,7 @@ def create_app(
     app.include_router(offerings.router)
     app.include_router(syllabus.router)
     app.include_router(jobs.router)
+    app.include_router(module1.router)
     return app
 
 

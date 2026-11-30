@@ -161,6 +161,11 @@ function Editor({ version }: { version: SyllabusVersion }) {
         </label>
       )}
       {version.status === 'locked' && (
+        <Link className="text-sm underline" to={`/syllabus/${version.id}/co-po`}>
+          CO–PO matrix for this syllabus →
+        </Link>
+      )}
+      {version.status === 'locked' && (
         <p className="text-sm text-muted-foreground">Confirmed and locked. Changes go into a new version.</p>
       )}
       {[save.error, confirm.error, newVersion.error].map((e, k) => (e ? <ErrorNotice key={k} error={e} /> : null))}

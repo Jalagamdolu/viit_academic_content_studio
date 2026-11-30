@@ -86,6 +86,8 @@ class ValidationIssue(BaseModel):
     # Where the issue applies, for inline display: e.g. "units[1]", "units[0].topics[2]",
     # "course_outcomes[3]", "course_code", "printed_total_hours".
     path: str = ""
+    # For lesson plans: index of the unit the issue belongs to (repair only that unit).
+    unit: int | None = None
 
 
 class ValidationReport(BaseModel):

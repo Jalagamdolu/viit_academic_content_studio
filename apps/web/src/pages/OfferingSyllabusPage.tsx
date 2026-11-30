@@ -63,6 +63,9 @@ export function OfferingSyllabusPage() {
           ← Offerings
         </Link>
         <h1 className="text-xl font-semibold">Syllabus</h1>
+        <Link to={`/offerings/${offeringId}/lesson-plans`} className="text-sm underline">
+          Lesson plans →
+        </Link>
       </div>
 
       <div

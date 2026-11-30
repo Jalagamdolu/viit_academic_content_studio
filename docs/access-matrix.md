@@ -30,6 +30,10 @@ and a pgTAP assertion.
 | syllabus, units, topics, COs | read + write own offerings while draft | **read** own department | read confirmed/locked | – | read; write drafts only | – |
 | CO–PO mappings | read + write own (draft/confirmed) | **read** own department | read confirmed/locked | – | read; write AI suggestions only | – |
 | lesson_plans, lesson_sessions | read + write own (draft / changes requested); never status | **read** own department | read approved/released | – | read; write drafts only | – |
+| offering_timetable_slots | read own | read + write in own department | read | read + write | read | – |
+| co_po_matrices (+ co_po_mappings) | read + write own while draft; confirm | **read** own department | read confirmed | – | read; AI suggestions into a draft only | – |
+| lesson_sessions | edit **content columns only** (objective, method, activity, COs, references); never dates/topics; no insert/delete | read | read approved/released | – | create from the allocation | – |
+| ops.checkpoint* (LangGraph) | – | – | – | – | full | – |
 | output_versions | read own | read own department | read approved/released | – | read; insert | – |
 | approvals | read; submit own | read; approve / request changes / release in own department, never where they had a hand | – | – | – | – |
 | ops.audit_log | insert as self | insert as self | insert as self | insert; read | insert as worker | – |
@@ -61,3 +65,10 @@ database access (see ADR 0007).
 | `POST /syllabus-versions/{id}/confirm` | rules must pass | – | – | – |
 | `POST /syllabus-versions/{id}/new-version` | yes | – | – | – |
 | `GET /source-documents/{id}/view-url` | yes | – | – | – |
+| `GET /syllabus-versions/{id}/co-po` | yes | read | confirmed only | – |
+| `POST /syllabus-versions/{id}/co-po/suggest`, `PUT /co-po-matrices/{id}/cells`, `POST .../confirm` | yes (locked syllabus, draft matrix) | – | – | – |
+| `POST /offerings/{id}/lesson-plans/generate` | yes (syllabus locked + matrix confirmed) | only if assigned faculty | – | – |
+| `GET /offerings/{id}/lesson-plans`, `GET /lesson-plans/{id}` | yes | read | approved/released only | – |
+| `PUT /lesson-plans/{id}/sessions` (content only) | draft / changes requested | – | – | – |
+| `POST /lesson-plans/{id}/submit` | yes (rules must pass) | – | – | – |
+| `POST /lesson-plans/{id}/approve`, `.../request-changes` | – | yes, never own work | – | – |

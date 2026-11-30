@@ -5,6 +5,9 @@ from __future__ import annotations
 LLM_INVALID_JSON = "LLM_INVALID_JSON"  # output failed schema validation twice
 LLM_BUDGET_EXCEEDED = "LLM_BUDGET_EXCEEDED"  # per-run token budget used up
 LLM_UNAVAILABLE = "LLM_UNAVAILABLE"  # 429/5xx/timeouts after all retries
+LLM_QUOTA_EXHAUSTED = (
+    "LLM_QUOTA_EXHAUSTED"  # 429 with a retry hint of minutes/hours (quota used up)
+)
 LLM_REQUEST_REJECTED = "LLM_REQUEST_REJECTED"  # 4xx other than 429 (bad request, auth, safety)
 LLM_NOT_CONFIGURED = "LLM_NOT_CONFIGURED"  # no API key / model
 

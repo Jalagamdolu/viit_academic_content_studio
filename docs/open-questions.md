@@ -6,7 +6,7 @@ These details are **not invented** in code. Each has a `TODO(VIIT)` where it mat
 |---|---|---|---|
 | 1 | Official Word templates: lesson plan, course file, question paper (and any others) | Modules 1, 2 | Waiting for VIIT |
 | 2 | Exam blueprint(s): parts, marks per part, Bloom's level mix, CO/unit coverage rules, internal vs semester-end | Module 2 | Waiting |
-| 3 | Academic calendar format and source (working days, holidays, periods per week, lab vs theory) | Module 1 | Waiting |
+| 3 | Academic calendar and **timetable** source (working days, holidays, exam weeks, last instruction day, periods per day, weekly slots per offering). Synthetic for now | Module 1 | Waiting |
 | 4 | Sample syllabus PDFs (including scanned ones) per regulation | Module 1, extraction prompt | Waiting |
 | 5 | PO / PSO lists per programme and CO–PO scale (e.g. 1–3) and attainment method | Module 1 | Waiting |
 | 6 | Google Workspace domain(s) allowed to sign in (`ALLOWED_EMAIL_DOMAIN`), Google OAuth client for staging/production. Local uses email+password test users on `viit.test` | Auth | Waiting |
@@ -26,4 +26,8 @@ These details are **not invented** in code. Each has a `TODO(VIIT)` where it mat
 | 20 | Should the admin (technical owner) be able to read course content for support? Currently no | Roles | To agree |
 | 21 | Syllabus layout: are hours printed per topic, per unit, or only as a total? (Topic hours are required before confirming, so faculty fill them in if not printed) | Module 1 rules | Waiting |
 | 22 | Approval to send real VIIT syllabi to Gemini on the paid key (synthetic data only until then) | Module 1 | Waiting |
-| 23 | After a syllabus is locked, may CO–PO mappings still change (currently: no, a new version is needed)? | Module 1 | To agree |
+| 23 | ~~After a syllabus is locked, may CO–PO mappings still change?~~ Answered: the CO–PO matrix has its own draft → confirmed status; confirming never unlocks the syllabus | Module 1 | Done |
+| 24 | The list of teaching methods for lesson plans (config `lesson_methods`; synthetic list for now) | Module 1 | Waiting |
+| 25 | Lab sessions: are they planned in the same lesson plan, a separate lab plan, or not at all? (labs are counted, not allocated, for now) | Module 1 | To agree |
+| 26 | Is one theory slot one hour for every course? How are tutorials counted? | Allocation | Waiting |
+| 27 | Who may release an approved lesson plan, and does release trigger Drive delivery (Phase 5)? | Approvals | To agree |

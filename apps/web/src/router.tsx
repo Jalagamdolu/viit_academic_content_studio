@@ -8,6 +8,9 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 import { OfferingSyllabusPage } from '@/pages/OfferingSyllabusPage'
 import { OfferingsPage } from '@/pages/OfferingsPage'
 import { SyllabusReviewPage } from '@/pages/SyllabusReviewPage'
+import { CoPoPage } from '@/pages/CoPoPage'
+import { LessonPlanPage } from '@/pages/LessonPlanPage'
+import { LessonPlansPage } from '@/pages/LessonPlansPage'
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -21,6 +24,9 @@ export const router = createBrowserRouter([
           { path: '/offerings', element: <OfferingsPage /> },
           { path: '/offerings/:offeringId', element: <OfferingSyllabusPage /> },
           { path: '/syllabus/:versionId', element: <SyllabusReviewPage /> },
+          { path: '/syllabus/:versionId/co-po', element: <CoPoPage /> },
+          { path: '/offerings/:offeringId/lesson-plans', element: <LessonPlansPage /> },
+          { path: '/lesson-plans/:planId', element: <LessonPlanPage /> },
         ],
       },
     ],

@@ -29,8 +29,9 @@ select is(public.affected_rows($q$update app.topics set title = 'HoD edit'$q$), 
   'hod_cse cannot edit faculty_a''s topics');
 select is(public.affected_rows($q$update app.lesson_sessions set title = 'HoD edit'
   where lesson_plan_id = '1e000000-0000-4000-8000-000000000001'$q$), 0, 'hod_cse cannot edit faculty_a''s sessions');
-select is(public.affected_rows($q$delete from app.lesson_sessions
-  where lesson_plan_id = '1e000000-0000-4000-8000-000000000001'$q$), 0, 'hod_cse cannot delete faculty_a''s sessions');
+select throws_ok($$delete from app.lesson_sessions
+  where lesson_plan_id = '1e000000-0000-4000-8000-000000000001'$$, '42501', null,
+  'nobody deletes sessions directly (they come from the allocation)');
 select throws_ok($$insert into app.syllabus_versions (offering_id, version)
   values ('e0000000-0000-4000-8000-000000000001', 9)$$, '42501', null, 'hod_cse cannot create syllabus for faculty_a');
 select throws_ok($$insert into app.source_documents (offering_id, storage_path, sha256, mime, uploaded_by)

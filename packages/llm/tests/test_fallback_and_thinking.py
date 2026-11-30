@@ -142,3 +142,59 @@ def test_resolve_thinking_level(model: str, level: str | None, sent: str | None)
 def test_unknown_thinking_level_is_an_error() -> None:
     with pytest.raises(ValueError):
         resolve_thinking_level("gemini-3.8-flash", "extreme")
+
+
+def test_used_up_quota_falls_back_immediately() -> None:
+    quota = TransientTransportError(429, retry_after_s=8339)  # e.g. a daily free-tier limit
+    client, transport, store, events = client_with([quota, {"ok": True}])
+    run(client, events)
+    assert [c["model"] for c in transport.calls] == ["gemini-3.8-flash", "gemini-3.6-flash"]
+    assert store.rows[0].model == "gemini-3.6-flash"
+
+
+def test_used_up_quota_without_fallback_fails_fast_without_waiting() -> None:
+    quota = TransientTransportError(429, retry_after_s=8339)
+    client, transport, store, events = client_with([quota])
+    with pytest.raises(LlmError) as exc:
+        run(client, events, fallback=None)
+    assert exc.value.code == "LLM_QUOTA_EXHAUSTED" and exc.value.transient
+    assert len(transport.calls) == 1
+    assert store.rows[-1].error_code == "LLM_QUOTA_EXHAUSTED"
+
+
+def test_concurrency_is_capped() -> None:
+    in_flight = 0
+    peak = 0
+
+    class Slow:
+        async def generate(self, **_: Any) -> Any:
+            nonlocal in_flight, peak
+            in_flight += 1
+            peak = max(peak, in_flight)
+            await asyncio.sleep(0.01)
+            in_flight -= 1
+            from viit_llm.transport import TransportResult
+
+            return TransportResult(text='{"ok": true}', usage=Usage(1, 1, 0))
+
+    client = LlmClient(
+        transport=Slow(), store=InMemoryCallStore(), run_token_budget=10**6, max_concurrency=2
+    )
+
+    async def many() -> None:
+        await asyncio.gather(
+            *(
+                client.generate(
+                    SYLLABUS_EXTRACTION_V1,
+                    {},
+                    Answer,
+                    model="fake-model",
+                    workflow_id=uuid4(),
+                    node="n",
+                )
+                for _ in range(6)
+            )
+        )
+
+    asyncio.run(many())
+    assert peak == 2

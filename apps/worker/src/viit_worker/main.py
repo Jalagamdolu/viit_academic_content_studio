@@ -29,6 +29,8 @@ async def run() -> None:
     app = build_app(settings.worker_database_url)
     deps = build_deps(settings)
     await deps.pool.open(wait=False)
+    if deps.checkpointer_pool is not None:
+        await deps.checkpointer_pool.open(wait=False)
     set_deps(deps)
     if deps.llm is not None and not settings.gemini_api_key:
         log.warning("worker.gemini_not_configured", hint="set GEMINI_API_KEY to run extraction")
@@ -48,6 +50,8 @@ async def run() -> None:
         finally:
             set_deps(None)
             await deps.pool.close()
+            if deps.checkpointer_pool is not None:
+                await deps.checkpointer_pool.close()
 
 
 def main() -> None:

@@ -99,6 +99,17 @@ uv run python evals/run_eval.py          # real Gemini on the synthetic syllabi
 $env:RUN_LIVE_GEMINI="1"; uv run pytest packages/llm/tests/test_live_gemini.py   # optional live test
 ```
 
+## Module 1 flow (Phase 4)
+Locked syllabus → **CO–PO matrix** (AI suggests levels with reasons, faculty edits, confirms;
+averages computed in Python) → **Lesson plans → Generate** (sessions allocated from the calendar
+and timetable; Gemini drafts each unit's content; rules check; failing units repaired) → edit
+content (dates and topics stay fixed) → **Submit** → HoD **Approve / Request changes**.
+
+```powershell
+uv run python evals/run_lesson_plan_eval.py --fake          # self-check, no key
+$env:RUN_LIVE_GEMINI="1"; uv run python evals/run_lesson_plan_eval.py   # live (~5 calls per syllabus)
+```
+
 ## Syllabus flow (Phase 3)
 Faculty: **Offerings → an offering → drop a PDF/DOCX** → the job goes queued → running →
 done / needs attention → **Review** (units, topics, hours, COs editable; issues shown inline; source

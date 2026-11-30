@@ -54,6 +54,13 @@ retries, then switches that call to the fallback. 429s and other 5xx do not trig
 `ops.llm_calls.model` is the model that answered; `requested_model` is the task's primary.
 While retrying, the job shows `status_detail = 'llm_busy'` ("AI service busy, retrying" in the UI).
 
+**Quota exhaustion:** a 429 whose retry hint is longer than 60 s (e.g. a daily free-tier limit)
+switches to the fallback immediately; with no fallback the call fails fast with
+`LLM_QUOTA_EXHAUSTED` (transient) instead of waiting hours. `LLM_MAX_CONCURRENCY` (default 2)
+caps Gemini requests in flight per worker process, so fan-out workflows do not burst the RPM limit.
+Production must use the **paid** key (rule 7): the free tier allows only ~20 requests per
+model per day and has different data-use terms.
+
 ## Thinking level
 Gemini 3.x Flash uses `thinking_level` (https://ai.google.dev/gemini-api/docs/thinking):
 `gemini-3.8-flash` supports low / medium / high (default medium, no minimal);

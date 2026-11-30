@@ -61,7 +61,13 @@ export type Job = {
   status_detail: 'llm_busy' | null
   error_code: string | null
   source_document_id: string | null
-  result: { syllabus_version_id?: string; errors?: number; warnings?: number }
+  result: {
+    syllabus_version_id?: string
+    lesson_plan_id?: string
+    matrix_id?: string
+    errors?: number
+    warnings?: number
+  }
   attempts: number
 }
 

@@ -110,6 +110,16 @@ docs/           ADRs, open questions, migration notes
 - Never query Supabase tables from the browser. Supabase client is for Auth only.
 - UI components from shadcn/ui in `src/components/ui`.
 
+**LangGraph workflows**
+- Graph nodes are small async functions; Python nodes own every number (allocation, checks).
+  Model output schemas never contain fields the model must not change (dates, counts, topics).
+- Checkpointer: `AsyncPostgresSaver` on the worker's `ops` pool; tables come from a generated
+  migration (never `setup()`); state holds JSON values only (strict msgpack).
+- thread_id = workflow execution id; a requeued job resumes from its checkpoint. LLM calls use
+  (workflow, node, item, attempt) for the reuse cache. Fan-out with `Send`; repairs only for
+  failing items, with the validator's exact reasons in the prompt, max 2 rounds.
+- Enqueue only through `app.enqueue_job()` (allow-listed tasks, queueing lock, idempotency key).
+
 **Files**
 - Uploads are validated by signature (`viit_documents.uploads`), stored under random paths in a private bucket via `viit_core.storage` (server-side key, ADR 0007). Browsers get short-lived signed URLs from the API, owner only.
 
@@ -130,8 +140,9 @@ REQUIRE_DB=1 uv run pytest               # include DB-backed API tests (fail if 
 ```
 
 ## Current phase
-Phase 1 (skeleton), Phase 2 (database, roles, sign-in, access control) and Phase 3
-(syllabus upload -> Gemini extraction -> faculty confirm) are done. Do not start further
+Phases 1-4 are done: skeleton; database, roles, sign-in and access control; syllabus upload ->
+Gemini extraction -> faculty confirm; Module 1 core (CO-PO matrix, session allocation,
+LangGraph lesson plan workflow, HoD approval). Do not start further
 feature work without the project lead's go-ahead.
 
 **The AI feature pattern (follow it for every module):** API authorises + stores the input

@@ -10,6 +10,8 @@ dependencies = [
     "viit-llm",
     "viit-documents",
     "procrastinate>=3.0",
+    "langgraph>=1.2.24",
+    "langgraph-checkpoint-postgres>=3.2.1",
 ]
 
 [build-system]

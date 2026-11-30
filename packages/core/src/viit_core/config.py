@@ -63,6 +63,7 @@ class Settings(BaseModel):
     gemini_model_lesson_plan_fallback: str = "gemini-3.6-flash"
     gemini_thinking_lesson_plan: str = "low"
     llm_run_token_budget: int = 200_000
+    llm_max_concurrency: int = 2  # Gemini requests in flight per process
     llm_timeout_s: float = 120.0
 
     # Worker
@@ -149,6 +150,7 @@ def load_settings() -> Settings:
         job_queue=_env("JOB_QUEUE", "default"),
         co_po_averaging_method=_env("CO_PO_AVERAGING_METHOD", "mean_nonzero"),
         llm_run_token_budget=int(_env("LLM_RUN_TOKEN_BUDGET", "200000")),
+        llm_max_concurrency=int(_env("LLM_MAX_CONCURRENCY", "2")),
         llm_timeout_s=float(_env("LLM_TIMEOUT_S", "120")),
         job_timeout_s=int(_env("JOB_TIMEOUT_S", "600")),
         stalled_after_s=int(_env("STALLED_AFTER_S", "660")),

@@ -20,6 +20,9 @@ npx supabase test db                # pgTAP (supabase/tests/database)
 | `20261128000500_rls_policies.sql` | helper functions + RLS policies for every table |
 | `20261128000600_procrastinate_schema.sql` | Procrastinate queue in the `procrastinate` schema |
 | `20261129000100_hod_separation_of_duties.sql` | content writes = assigned faculty only; HoD read/review; `last_edited_by`, `edited_by[]`; editors cannot approve; job visibility |
+| `20261130000100_phase3_followups.sql` | `llm_calls.requested_model/thinking_level`, job `status_detail`, generic `app.enqueue_job()` with queues |
+| `20261130000200_module1_core.sql` | timetable slots, `last_instruction_date`, CO–PO matrices (+ guards), lesson session content columns, column-level grants |
+| `20261130000300_langgraph_checkpointer.sql` | LangGraph checkpoint tables in `ops` (generated) |
 | `20261129000200_syllabus_extraction.sql` | `course-files` bucket; source-document and syllabus-version columns; locked versions immutable; `llm_calls` reuse columns; job statuses; `app.enqueue_syllabus_extract()` |
 
 ## Procrastinate schema (done)
@@ -39,12 +42,24 @@ connects with `search_path=procrastinate` (see `viit_worker/app.py`).
    migration, wrapped with the same `set search_path to procrastinate, pg_catalog;` / `reset search_path;`.
 3. Re-run the grants block at the end of `20261128000600_procrastinate_schema.sql` for new objects.
 
-## TODO (with the first workflow): LangGraph checkpointer → migration
-`PostgresSaver.setup()` creates its tables at runtime, which breaks the rule. Instead:
-1. Run `setup()` once against a throwaway local database with `search_path=ops`.
-2. `pg_dump --schema-only --schema=ops` and keep only the checkpointer tables and indexes.
-3. Save that SQL as a migration, noting the `langgraph-checkpoint-postgres` version.
-4. Application code never calls `setup()`. On upgrades, repeat and write a diff migration.
+## LangGraph checkpointer (done, Phase 4)
+`AsyncPostgresSaver.setup()` would create tables at runtime, which breaks the rule, so the
+worker never calls it. The migration was generated from the library's own migration list:
+
+```
+uv run python supabase/scripts/export_langgraph_checkpointer.py > supabase/migrations/<ts>_langgraph_checkpointer.sql
+```
+
+The script takes `BasePostgresSaver.MIGRATIONS` (versions 0..9 for
+langgraph-checkpoint-postgres 3.2.1), puts the tables in `ops`, turns
+`CREATE INDEX CONCURRENTLY` into `CREATE INDEX` (migrations run in a transaction), records the
+versions in `ops.checkpoint_migrations` (so a stray `setup()` is a no-op), and adds RLS +
+grants for `worker_app` only. The worker's checkpointer pool connects as `worker_app` with
+`search_path=ops`, autocommit, dict rows and prepared statements off; checkpoints use strict
+msgpack (`LANGGRAPH_STRICT_MSGPACK=true`).
+
+**On an upgrade:** re-run the script, diff it with the existing migration, and put only the
+new versions into a new migration (never edit the applied one).
 
 ## Database roles and passwords
 | Role | Login | Used by | Can do |

@@ -43,3 +43,5 @@ class PromptRef:
 
 
 SYLLABUS_EXTRACTION_V1 = PromptRef("syllabus_extraction", "v1")
+CO_PO_SUGGESTION_V1 = PromptRef("co_po_suggestion", "v1")
+LESSON_PLAN_UNIT_V1 = PromptRef("lesson_plan_unit", "v1")
