@@ -517,6 +517,11 @@ class ApprovalOut(BaseModel):
     created_at: str
 
 
+class DraftModel(BaseModel):
+    model: str
+    calls: int
+
+
 class LessonPlanOut(BaseModel):
     id: UUID
     offering_id: UUID
@@ -527,6 +532,7 @@ class LessonPlanOut(BaseModel):
     sessions: list[SessionOut]
     validation_report: ValidationReport | None
     approvals: list[ApprovalOut]
+    drafted_by: list[DraftModel] = []  # which model(s) wrote the AI draft (ops.llm_calls)
     methods: list[str]
     course_outcomes: list[dict[str, str]]
     books: list[str]
@@ -664,6 +670,9 @@ async def _check_plan(
 
 async def _plan_out(ctx: Ctx, request: Request, plan_id: UUID) -> LessonPlanOut:
     p = await _plan(ctx, plan_id)
+    drafted_by = await fetch_all(
+        ctx.conn, "select model, calls from app.lesson_plan_draft_models(%s)", (plan_id,)
+    )
     units = await _units(ctx.conn, p["syllabus_version_id"])
     sessions = await _sessions(ctx.conn, plan_id, units)
     cos = await fetch_all(
@@ -698,6 +707,7 @@ async def _plan_out(ctx: Ctx, request: Request, plan_id: UUID) -> LessonPlanOut:
         approvals=[
             ApprovalOut(**{**a, "created_at": a["created_at"].isoformat()}) for a in approvals
         ],
+        drafted_by=[DraftModel.model_validate(d) for d in drafted_by],
         methods=list(request.app.state.settings.lesson_methods),
         course_outcomes=cos,
         books=[*(p["textbooks"] or []), *(p["reference_books"] or [])],

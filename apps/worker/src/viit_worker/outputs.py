@@ -50,7 +50,7 @@ FINAL = ("approved", "released")
 LABELS: dict[str, str] = {"lesson_plan": "Lesson plan", "course_file": "Course file"}
 APP_PATHS: dict[str, str] = {
     "lesson_plan": "/lesson-plans/{id}",
-    "course_file": "/course-files/{id}",
+    "course_file": "/offerings/{offering_id}/course-file",
 }
 
 
@@ -502,7 +502,7 @@ async def deliver_output(
     )
     label = LABELS[entity_type].lower()
     app_link = deps.settings.app_public_url.rstrip("/") + APP_PATHS[entity_type].format(
-        id=entity_id
+        id=entity_id, offering_id=entity.offering_id
     )
     alert = Alert(
         to=recipients,

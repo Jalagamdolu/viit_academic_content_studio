@@ -121,6 +121,12 @@ export function LessonPlanPage() {
       </div>
       {[save.error, act.error].map((e, k) => (e ? <ErrorNotice key={k} error={e} /> : null))}
       <Summary plan={p} />
+      <p className="text-xs text-muted-foreground">
+        AI draft:{' '}
+        {p.drafted_by.length === 0
+          ? 'no AI calls recorded'
+          : p.drafted_by.map((d) => `drafted by ${d.model} (${d.calls} ${d.calls === 1 ? 'call' : 'calls'})`).join('; ')}
+      </p>
       {[...p.allocation_issues, ...planLevel].map((i, k) => (
         <p key={k} className={`text-xs ${i.severity === 'error' ? 'text-red-700' : 'text-amber-800'}`}>
           {i.severity === 'error' ? '✕ ' : '! '}

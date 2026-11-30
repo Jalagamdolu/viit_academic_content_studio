@@ -312,6 +312,10 @@ def test_plan_review_edit_submit_approve(db_client: TestClient, cleanup_queue: N
 
     view = call(db_client, "faculty_a", "GET", f"/lesson-plans/{plan}").json()
     assert view["status"] == "draft" and view["can_edit"] and view["can_submit"]
+    # which model drafted it: from ops.llm_calls, read through app.lesson_plan_draft_models
+    assert view["drafted_by"] == [{"model": "fake-model", "calls": 2}]
+    hod = call(db_client, "hod_cse", "GET", f"/lesson-plans/{plan}").json()
+    assert hod["drafted_by"] == view["drafted_by"]
     summary = view["allocation"]
     assert summary["hours_planned"] == 10 and summary["teaching_sessions"] == 10
     assert len(view["sessions"]) == summary["slots_available"]

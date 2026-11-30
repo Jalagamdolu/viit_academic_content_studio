@@ -68,6 +68,7 @@ export type LessonPlan = {
   allocation_issues: Issue[]
   sessions: Session[]
   validation_report: Report | null
+  drafted_by: { model: string; calls: number }[]
   approvals: { from_state: string; to_state: string; actor_name: string | null; comment: string | null; created_at: string }[]
   methods: string[]
   course_outcomes: { code: string; statement: string }[]

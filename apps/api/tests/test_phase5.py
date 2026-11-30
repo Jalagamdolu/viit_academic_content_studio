@@ -324,6 +324,8 @@ def test_course_file_checklist_approval_and_delivery(
     )
     ((dex, _),) = queued("viit:deliver_output", cf["id"])
     assert worker("deliver", "course_file", cf["id"], version, dex) == "done"
+    course_alert = worker.mailer.sent[-1]  # type: ignore[attr-defined]
+    assert f"/offerings/{OFFERING_A}/course-file" in course_alert.body  # a page that exists
     folder = (
         drive_root / "TST-CSE" / "TST101 – Test Course- Data Structures" / "2026-27" / "Section A"
     )
