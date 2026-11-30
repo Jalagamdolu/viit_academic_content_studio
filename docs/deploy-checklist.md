@@ -35,7 +35,6 @@ tick blocks the deploy. Owner: the VIIT technical owner, with the project lead.
 - [ ] `GEMINI_API_KEY` is the **paid** key (rule 7). Model ids and prices in `.env` checked against
       Google's model and pricing pages (see `docs/llm.md`).
 - [ ] `LANGSMITH_TRACING=false` in production.
-- [ ] `SENTRY_DSN` set; request bodies scrubbed (no document text, never exam data).
 - [ ] `VITE_ENABLE_GOOGLE_SIGNIN=true` and the production publishable key in the web build.
 
 ## 4. VM and Docker

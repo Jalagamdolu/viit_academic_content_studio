@@ -17,7 +17,7 @@ model**, and every URL is checked by the guarded link checker before anyone sees
 | Wikipedia | concept articles | 200 req/min with an identifying User-Agent | none | UA must identify the client + contact |
 | arXiv | preprints | 1 request / 3 s | none | metadata CC0; link to the abstract page |
 | Open Library | readable e-books (`public`/`borrowable`) | 3 req/s with UA + contact | none | no bulk download via API |
-| Catalogue | admin rows (NPTEL/SWAYAM/OCW/OpenStax pages) | no external calls | - | links only; NPTEL terms: #39 |
+| Catalogue | rows seeded from `supabase/seed/app.resource_catalogue.csv` (NPTEL/SWAYAM/OCW/OpenStax pages; no admin UI) | no external calls | - | links only; NPTEL terms: #39 |
 
 Not used: Google Custom Search (closed to new customers, discontinued 1 Jan 2027), Brave
 (credit card; storing results needs a custom plan), local SearXNG (scrapes engines).
@@ -29,7 +29,9 @@ Keys live in `.env` only (`YOUTUBE_API_KEY`, `OPENALEX_API_KEY`), sent in header
 
 ## Guarded link checker (`viit_worker.resources.linkcheck`)
 
-Applies to API results, catalogue rows and faculty-added URLs alike. On **every hop**:
+Applies to API results, catalogue rows and faculty-added URLs alike. Links are checked when a
+list is drafted, when faculty add a URL, and when someone presses **Re-check** (no scheduled
+re-check job, no automatic retries). On **every hop**:
 - `http`/`https` only; ports **80/443** only; no `user:password@`;
 - single-label hosts (`gotenberg`, `db`), `localhost` and internal suffixes are refused
   before DNS;

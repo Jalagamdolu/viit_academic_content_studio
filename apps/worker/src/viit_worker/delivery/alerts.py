@@ -1,7 +1,7 @@
 """Email alerts: links only, never document text (rule 5 applies to everything).
 
 Locally the SMTP server is Supabase's mail catcher (web UI http://127.0.0.1:54324).
-TODO(VIIT) #11: production provider. WhatsApp: not built.
+TODO(VIIT) #11: production email provider.
 """
 
 from __future__ import annotations

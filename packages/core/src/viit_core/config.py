@@ -131,8 +131,6 @@ class Settings(BaseModel):
     alert_email_from: str = ""
     app_public_url: str = "http://localhost:8080"  # links in alerts point here
 
-    sentry_dsn: str = ""
-
     def llm_task(self, task: str) -> LlmTaskConfig:
         """Model chain and thinking level for 'extraction' | 'co_po' | 'lesson_plan'."""
         chain = list(getattr(self, f"gemini_chain_{task}")) or [
@@ -246,7 +244,6 @@ def load_settings() -> Settings:
         smtp_starttls=_env("SMTP_STARTTLS", "false").lower() in ("1", "true", "yes"),
         alert_email_from=_env("ALERT_EMAIL_FROM"),
         app_public_url=_env("APP_PUBLIC_URL", "http://localhost:8080"),
-        sentry_dsn=_env("SENTRY_DSN"),
     )
 
 

@@ -48,7 +48,7 @@ without losing accuracy, control or confidentiality.
 - **Shared** (`packages/core`, `viit_core`): settings, structlog, DB/RLS helpers, storage. (`packages/schemas`, `viit_schemas`): shared Pydantic models.
 - **Data**: Supabase (Mumbai). Postgres schemas `app` / `ops` / `exam` (+ `procrastinate` for the queue). RLS as a backstop via `SET LOCAL role` + JWT claims per transaction. Supabase Auth with Google, VIIT domain only. Private Storage buckets. pgvector arrives with Module 3.
 - **Delivery**: Google Drive/Forms/Sheets APIs from the worker, only after approval. Alerts carry links only.
-- **Quality**: Pytest, HTTPX, pgTAP (`supabase test db`), LangSmith evals on test data only, Sentry, structlog JSON logs, `ops.llm_calls`.
+- **Quality**: Pytest, HTTPX, pgTAP (`supabase test db`), LangSmith evals on test data only, structlog JSON logs, `ops.llm_calls`.
 - **Delivery pipeline**: GitHub Actions, Docker Compose, one VM, separate staging Supabase project, Supabase CLI migrations.
 
 ADRs live in `docs/adr/`. Open VIIT questions live in `docs/open-questions.md`.

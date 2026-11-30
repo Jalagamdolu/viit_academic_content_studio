@@ -105,6 +105,7 @@ def rebuild(*, quiet: bool = False) -> str:
     for migration in sorted(MIGRATIONS.glob("*.sql")):
         psql(container, TEST_DB, migration.read_text(encoding="utf-8"))
     psql(container, TEST_DB, SEED.read_text(encoding="utf-8"))
+    _load_seed_csvs()
     psql(
         container,
         TEST_DB,
@@ -113,6 +114,19 @@ def rebuild(*, quiet: bool = False) -> str:
     )
     say(f"{TEST_DB}: {len(list(MIGRATIONS.glob('*.sql')))} migrations + seed applied")
     return TEST_DB
+
+
+def _load_seed_csvs() -> None:
+    """supabase/seed/*.csv (catalogue, question bank): same loader as the dev database."""
+    import importlib.util
+
+    path = ROOT / "supabase" / "scripts" / "load_seed_csv.py"
+    spec = importlib.util.spec_from_file_location("viit_load_seed_csv", path)
+    if spec is None or spec.loader is None:
+        raise FileNotFoundError(path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.load(TEST_DB, quiet=True)
 
 
 def run_pgtap() -> int:

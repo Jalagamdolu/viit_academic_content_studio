@@ -119,35 +119,6 @@ enough for a couple of test runs, not for development (one lesson plan is ~5 cal
 extraction and CO–PO). Production must use the paid key (rule 7); the free tier also has
 different data-use terms.
 
-## Planned: a "groq" provider for development (not built; waiting for the go-ahead)
-Goal: a second free-tier source for development when every Gemini model is out of quota.
-Dev only: never in production (rule 7), synthetic data only.
-
-- **Where:** a second transport in `viit_llm/transport.py` (`GroqTransport`) behind the same
-  `Transport` protocol, selected per chain entry with a provider prefix, e.g.
-  `GEMINI_CHAIN_LESSON_PLAN=gemini-3.6-flash,...,groq:<model>`. `llm.py` keeps doing
-  retries, the chain, the quota guard, validation and logging; `ops.llm_calls.model` records
-  `groq:<model>`.
-- **API:** Groq's OpenAI-compatible Chat Completions endpoint over `httpx` (already a
-  dependency; no new SDK), key in `GROQ_API_KEY` (`.env.example` + `viit_core.config`).
-- **Structured output:** send our Pydantic model's JSON schema as
-  `response_format={"type": "json_schema", ...}` where the model supports it, and always
-  validate the reply with Pydantic exactly as today (one re-ask with the validation errors,
-  then `LLM_INVALID_JSON`). Schemas are generated from the same `viit_schemas.llm` classes.
-- **Input:** text only. PDFs are turned into text first with `pdfplumber` (scanned PDFs
-  without a text layer cannot use this provider: such a call is skipped to the next chain
-  entry, or fails with a clear error if it is last).
-- **Errors:** map Groq's 429 (rate/daily limits, read from its headers/body), 5xx and
-  timeouts onto the same `DailyQuotaError` / `TransientTransportError` /
-  `PermanentTransportError`, so the per-model quota guard and 503 handling work unchanged.
-- **Thinking and prices:** no `thinking_level` mapping (ignored); `pricing.py` gets the
-  provider's published prices (verified, not guessed) or the call is recorded without cost
-  if it has none.
-- **Tests:** `FakeTransport`-style tests for the error mapping and text-only input; the live
-  test gated like `test_live_gemini.py`.
-- **Open before building:** which Groq models, their free limits and data terms, and whether
-  JSON-schema output is supported for the chosen model.
-
 ## Thinking level
 Gemini 3.x Flash uses `thinking_level` (https://ai.google.dev/gemini-api/docs/thinking):
 `gemini-3.8-flash` supports low / medium / high (default medium, no minimal);

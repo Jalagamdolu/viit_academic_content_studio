@@ -458,8 +458,9 @@ class OpenLibraryClient(_Http):
 
 # ---------------------------------------------------------------- admin catalogue
 class CatalogueSource:
-    """Admin-maintained rows (NPTEL/SWAYAM/OCW/OpenStax course pages): no external calls.
-    Only rows whose link was checked OK are offered."""
+    """Seeded rows (supabase/seed/app.resource_catalogue.csv: NPTEL/SWAYAM/OCW/OpenStax
+    course pages): no external calls. Like every candidate, they are link-checked before
+    anyone sees them; rows already found broken/blocked are skipped."""
 
     source = Source.CATALOGUE
 
@@ -473,7 +474,7 @@ class CatalogueSource:
         async with self._pool.connection() as conn:
             cur = await conn.execute(
                 "select id::text, url, type::text, title, publisher, language, licence "
-                "from app.resource_catalogue where link_status = 'ok' and ("
+                "from app.resource_catalogue where link_status in ('unchecked', 'ok') and ("
                 "exists (select 1 from unnest(keywords) k where lower(k) = any(%s)) "
                 "or lower(title) like any(%s)) order by title limit %s",
                 (words, [f"%{w}%" for w in words], limit),

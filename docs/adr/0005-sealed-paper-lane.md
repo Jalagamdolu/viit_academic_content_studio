@@ -12,4 +12,4 @@ Question papers and blueprints live only in the `exam` schema and a private `sea
 ## Consequences
 - Debugging paper generation relies on ids, counts and validation results, not text.
 - Evals for Module 2 use synthetic papers only.
-- Sentry and logging must scrub request bodies on exam routes.
+- Logging must never include request bodies on exam routes.
