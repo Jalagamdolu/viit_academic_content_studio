@@ -1,10 +1,11 @@
 """Lesson plan generation: the first LangGraph workflow.
 
     load_context -> allocate_sessions -> draft_unit x N (Send, one Gemini call per unit)
-      -> validate -> finalize                               (rules pass)
-                  -> plan_repairs -> repair_unit x M -> validate
-                                    (failing units only, max 2 rounds)
-                  -> needs_attention                        (still failing: partial draft + reasons)
+      -> collect -> validate -> finalize                    (rules pass)
+                             -> plan_repairs -> repair_unit x M -> collect
+                                               (failing units only, max 2 rounds)
+                             -> needs_attention             (still failing: partial draft + reasons)
+                 -> park                                    (a unit's Gemini call failed)
 
 Python owns every number: allocate_sessions fixes dates, session counts and topic
 assignment; the model only writes session content (objective, method, activity, CO codes,
@@ -16,6 +17,12 @@ after every step and the writes of each finished parallel task. thread_id = the 
 id, so a retried or requeued job resumes from the last checkpoint and finished units are not
 drafted again; the LLM reuse cache (workflow, node, unit, attempt) is a second safety net.
 State holds plain JSON values only (strict msgpack).
+
+AI failures never cancel sibling units: a unit whose Gemini call fails (daily quota, service
+unavailable, ...) records the failure in state instead of raising, so units already in
+flight finish and their drafts and llm_calls are kept. Once the quota is known to be used
+up, units that have not started yet skip their call. After the join, `park` raises the
+failure (the job parks or retries); on resume, only the failed units are sent again.
 """
 
 from __future__ import annotations
@@ -29,7 +36,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 from psycopg.types.json import Jsonb
 from viit_core.logging import get_logger
-from viit_llm.errors import LlmError
+from viit_llm.errors import LLM_QUOTA_EXHAUSTED, LLM_SKIPPED, LlmError
 from viit_llm.prompts import LESSON_PLAN_UNIT_V1
 from viit_rules.allocation import allocate
 from viit_rules.lesson_plan import failing_units, validate_lesson_plan
@@ -46,6 +53,7 @@ from viit_schemas.syllabus import Severity, ValidationReport
 
 from viit_worker.deps import WorkerDeps
 from viit_worker.jobs import (
+    PARK_CODES,
     JobFailedError,
     authorize_requester,
     busy_hook,
@@ -77,6 +85,19 @@ class PlanState(TypedDict, total=False):
     repair_units: list[int]
     outcome: str  # "done" | "needs_attention"
     lesson_plan_id: str
+    # str(unit_index) -> UnitFailure (None = cleared): units whose Gemini call failed
+    failed_units: Annotated[dict[str, Any], merge_dicts]
+    retrying: list[dict[str, Any]]  # failures being sent again after a resume
+
+
+class UnitFailure(TypedDict):
+    code: str
+    transient: bool
+    unit_index: int
+    attempt: int
+    node: str
+    notes: list[str]
+    skipped: bool  # True = not called (the quota was already known to be used up)
 
 
 class UnitTask(TypedDict):
@@ -133,6 +154,11 @@ def _report(state: PlanState) -> ValidationReport:
     )
 
 
+def active_failures(state: PlanState) -> list[UnitFailure]:
+    failures = [f for f in (state.get("failed_units") or {}).values() if f]
+    return sorted(failures, key=lambda f: f["unit_index"])
+
+
 def _unit_task(
     state: PlanState, unit_index: int, attempt: int, node: str, notes: list[str]
 ) -> Send:
@@ -154,6 +180,7 @@ def _unit_task(
 # ---------------------------------------------------------------- the graph
 def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
     settings = deps.settings
+    quota_used_up: set[str] = set()  # execution ids whose run hit the daily quota
 
     async def load_context(state: PlanState) -> dict[str, Any]:
         async with deps.pool.connection() as conn:
@@ -309,6 +336,21 @@ def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
             if task["notes"]
             else ""
         )
+
+        def failure(code: str, *, transient: bool, skipped: bool = False) -> dict[str, Any]:
+            spec = UnitFailure(
+                code=code,
+                transient=transient,
+                unit_index=task["unit_index"],
+                attempt=task["attempt"],
+                node=task["node"],
+                notes=task["notes"],
+                skipped=skipped,
+            )
+            return {"failed_units": {str(task["unit_index"]): spec}}
+
+        if task["execution_id"] in quota_used_up:  # don't spend requests on an empty quota
+            return failure(LLM_QUOTA_EXHAUSTED, transient=False, skipped=True)
         llm_task = settings.llm_task("lesson_plan")
         try:
             result = await deps.llm.generate(
@@ -333,9 +375,23 @@ def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
                 item_key=f"unit-{task['unit_index']}",
                 attempt=task["attempt"],
                 on_event=busy_hook(deps, UUID(task["execution_id"])),
+                # units waiting for a request slot don't send once the quota is used up
+                go_ahead=lambda: task["execution_id"] not in quota_used_up,
+                on_daily_quota=lambda: quota_used_up.add(task["execution_id"]),
             )
         except LlmError as exc:
-            raise JobFailedError(exc.code, transient=exc.transient) from None
+            if exc.code == LLM_SKIPPED:
+                return failure(LLM_QUOTA_EXHAUSTED, transient=False, skipped=True)
+            # Never raise here: raising cancels sibling units mid-call (paid, then lost).
+            if exc.code in PARK_CODES:
+                quota_used_up.add(task["execution_id"])
+            log.warning(
+                "lesson_plan.unit_failed",
+                execution_id=task["execution_id"],
+                unit=task["unit_index"],
+                error_code=exc.code,
+            )
+            return failure(exc.code, transient=exc.transient)
         allowed = {s["session_no"] for s in task["sessions"]}
         drafts = {
             str(d.session_no): {
@@ -348,7 +404,38 @@ def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
             for d in result.value.sessions
             if d.session_no in allowed  # anything else is ignored: the schedule is fixed
         }
-        return {"drafts": drafts, "llm_call_ids": [result.call_id]}
+        return {
+            "drafts": drafts,
+            "llm_call_ids": [result.call_id],
+            "failed_units": {str(task["unit_index"]): None},
+        }
+
+    async def collect(state: PlanState) -> dict[str, Any]:
+        """Join point after the parallel units (all of them finished or failed)."""
+        return {}
+
+    def after_collect(state: PlanState) -> str:
+        return "park" if active_failures(state) else "validate"
+
+    async def park(state: PlanState) -> dict[str, Any]:
+        """Stop the run with the units' failure; the checkpoint keeps every finished unit."""
+        failures = active_failures(state)
+        parked = [f for f in failures if f["code"] in PARK_CODES]
+        chosen = (parked or failures)[0]
+        log.warning(
+            "lesson_plan.parked",
+            execution_id=state["execution_id"],
+            error_code=chosen["code"],
+            failed_units=[f["unit_index"] for f in failures],
+        )
+        raise JobFailedError(chosen["code"], transient=chosen["transient"] and not parked)
+
+    def redispatch(state: PlanState) -> list[Send]:
+        """After a resume (run_lesson_plan updates state as `park`): send failed units only."""
+        return [
+            _unit_task(state, f["unit_index"], f["attempt"], f["node"], f["notes"])
+            for f in state.get("retrying") or []
+        ]
 
     async def validate(state: PlanState) -> dict[str, Any]:
         report = _report(state)
@@ -465,6 +552,8 @@ def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
     g.add_node("allocate_sessions", allocate_sessions)
     # Send() payloads (UnitTask) differ from the graph state, hence the cast.
     g.add_node("draft_unit", cast(Any, write_unit))
+    g.add_node("collect", collect)
+    g.add_node("park", park)
     g.add_node("validate", validate)
     g.add_node("plan_repairs", plan_repairs)
     g.add_node("repair_unit", cast(Any, write_unit))
@@ -473,12 +562,14 @@ def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
     g.add_edge(START, "load_context")
     g.add_edge("load_context", "allocate_sessions")
     g.add_conditional_edges("allocate_sessions", fan_out_drafts, ["draft_unit"])
-    g.add_edge("draft_unit", "validate")
+    g.add_edge("draft_unit", "collect")
+    g.add_conditional_edges("collect", after_collect, ["validate", "park"])
+    g.add_conditional_edges("park", redispatch, ["draft_unit", "repair_unit"])
     g.add_conditional_edges(
         "validate", after_validate, ["finalize", "plan_repairs", "needs_attention"]
     )
     g.add_conditional_edges("plan_repairs", fan_out_repairs, ["repair_unit"])
-    g.add_edge("repair_unit", "validate")
+    g.add_edge("repair_unit", "collect")
     g.add_edge("finalize", END)
     g.add_edge("needs_attention", END)
     return g.compile(checkpointer=checkpointer)
@@ -497,9 +588,27 @@ async def run_lesson_plan(
     graph = build_graph(deps, checkpointer)
     config = {"configurable": {"thread_id": str(execution_id)}, "recursion_limit": 60}
     snapshot = await graph.aget_state(config)
-    if snapshot.next:
-        log.info("lesson_plan.resuming", execution_id=str(execution_id), next=list(snapshot.next))
+    if tuple(snapshot.next) == ("park",):
+        # Parked after a unit's Gemini call failed: send only the failed units again; every
+        # unit that finished is already in the checkpoint and is not called again.
+        failures = active_failures(cast(PlanState, snapshot.values))
+        log.info(
+            "lesson_plan.resuming_failed_units",
+            execution_id=str(execution_id),
+            units=[f["unit_index"] for f in failures],
+        )
+        await graph.aupdate_state(
+            config,
+            {
+                "retrying": [dict(f) for f in failures],
+                "failed_units": {str(f["unit_index"]): None for f in failures},
+            },
+            as_node="park",
+        )
         values: dict[str, Any] = await graph.ainvoke(None, config)
+    elif snapshot.next:
+        log.info("lesson_plan.resuming", execution_id=str(execution_id), next=list(snapshot.next))
+        values = await graph.ainvoke(None, config)
     elif snapshot.values.get("outcome"):
         values = dict(snapshot.values)  # finished before; nothing to do
     else:

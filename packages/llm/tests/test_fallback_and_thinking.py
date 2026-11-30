@@ -234,3 +234,12 @@ def test_concurrency_is_capped() -> None:
 
     asyncio.run(many())
     assert peak == 2
+
+
+def test_daily_quota_callback_runs_before_the_error_is_recorded() -> None:
+    client, _, store, events = client_with([DailyQuotaError(429, "PerDay-FreeTier")])
+    seen: list[int] = []
+    with pytest.raises(LlmError):
+        run(client, events, on_daily_quota=lambda: seen.append(len(store.rows)))
+    assert seen == [0]  # synchronous, before the llm_calls row is written (an await)
+    assert store.rows[-1].error_code == "LLM_QUOTA_EXHAUSTED"

@@ -23,11 +23,12 @@ from pydantic import BaseModel
 from viit_core.config import Settings
 from viit_core.db import create_pool
 from viit_core.storage import InMemoryStorage
-from viit_llm.errors import DailyQuotaError
+from viit_llm.errors import DailyQuotaError, TransientTransportError
 from viit_llm.llm import LlmClient
 from viit_llm.store import PostgresCallStore
 from viit_llm.transport import FilePart, TransportResult, Usage
 from viit_worker.deps import WorkerDeps, create_checkpointer, create_checkpointer_pool
+from viit_worker.jobs import RetryableJobError
 from viit_worker.tasks.module1 import process_co_po_suggest, process_lesson_plan
 
 if sys.platform == "win32":
@@ -148,12 +149,23 @@ class PlanFake:
     """Answers lesson_plan_unit prompts: one entry per listed session.
 
     behaviour[unit_number] is a list consumed per call for that unit: "good", "bad_method",
-    "kill" (sleep, then die), or "co_po" handled separately.
+    "kill" (sleep, then die), "quota" (daily quota error), or, to force the in-flight race
+    deterministically: "in_flight" (start, then answer only after a quota error happened)
+    and "quota_mid_flight" (wait until `in_flight_units` calls are mid-request, then fail).
     """
 
     behaviour: dict[int, list[str]] = field(default_factory=dict)
     calls: list[tuple[int, bool]] = field(default_factory=list)  # (unit, is_repair)
     prompts: dict[int, list[str]] = field(default_factory=dict)
+    answered: list[int] = field(default_factory=list)  # units whose call returned a draft
+    in_flight_units: int = 0
+    _started: int = 0
+    _quota_hit: asyncio.Event | None = None
+
+    def _event(self) -> asyncio.Event:
+        if self._quota_hit is None:  # created inside the run's event loop
+            self._quota_hit = asyncio.Event()
+        return self._quota_hit
 
     async def generate(
         self,
@@ -171,6 +183,14 @@ class PlanFake:
         mode = plan.pop(0) if plan else "good"
         if mode == "quota":
             raise DailyQuotaError(429, "GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+        if mode == "quota_mid_flight":
+            while self._started < self.in_flight_units:  # the others are mid-request now
+                await asyncio.sleep(0.01)
+            asyncio.get_running_loop().call_soon(self._event().set)  # they answer after this
+            raise DailyQuotaError(429, "GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+        if mode == "in_flight":
+            self._started += 1
+            await asyncio.wait_for(self._event().wait(), timeout=10)
         if mode == "kill":
             await asyncio.sleep(0.5)  # let the other units finish and checkpoint first
             raise WorkerKilled
@@ -188,6 +208,7 @@ class PlanFake:
                 for n in sessions
             ]
         }
+        self.answered.append(unit)
         return TransportResult(text=json.dumps(body), usage=Usage(1000, 200, 50))
 
 
@@ -215,7 +236,9 @@ class CoPoFake:
         return TransportResult(text=json.dumps({"mappings": mappings}), usage=Usage(800, 400, 0))
 
 
-async def _run(transport: Any, *, budget: int = 1_000_000, fn: str = "plan", **kw: Any) -> Any:
+async def _run(
+    transport: Any, *, budget: int = 1_000_000, fn: str = "plan", concurrency: int = 2, **kw: Any
+) -> Any:
     pool = create_pool(WORKER_URL, min_size=1, max_size=4)
     cp_pool = create_checkpointer_pool(WORKER_URL)
     await pool.open()
@@ -243,6 +266,7 @@ async def _run(transport: Any, *, budget: int = 1_000_000, fn: str = "plan", **k
             store=PostgresCallStore(pool),
             run_token_budget=budget,
             sleep=no_sleep,
+            max_concurrency=concurrency,
         ),
         checkpointer=create_checkpointer(cp_pool),
         checkpointer_pool=cp_pool,
@@ -424,21 +448,81 @@ def test_co_po_suggestion_saves_ai_draft(db: None) -> None:
     ) == [(True,)]
 
 
+def llm_rows(ex: str) -> list[tuple[str, bool, str | None]]:
+    return query(
+        "select item_key, schema_valid, error_code from ops.llm_calls where workflow_id = %s "
+        "order by id",
+        ex,
+    )
+
+
 def test_daily_quota_parks_the_job_and_the_same_run_resumes_later(
     plan_job: tuple[dict[str, str], str],
 ) -> None:
+    """Units 1-2 are mid-request when unit 3 hits the daily quota: they still finish and are
+    kept, the job parks, and the resumed run calls Gemini for unit 3 only (never twice)."""
     ids, ex = plan_job
-    first = PlanFake(behaviour={3: ["quota"]})
-    assert run_plan(first, ids, ex) == "needs_attention"  # parked: no retry, no fallback
+    first = PlanFake(
+        behaviour={1: ["in_flight"], 2: ["in_flight"], 3: ["quota_mid_flight"]},
+        in_flight_units=2,
+    )
+    assert run_plan(first, ids, ex, concurrency=3) == "needs_attention"  # parked
     job = execution(ex)
     assert (job["status"], job["error"]) == ("needs_attention", "LLM_QUOTA_EXHAUSTED")
-    assert [c for c in first.calls if c[0] == 3] == [
-        (3, False)
-    ]  # one request for unit 3, no retries
+    assert sorted(first.calls) == [(1, False), (2, False), (3, False)]  # one request each
+    assert sorted(first.answered) == [1, 2]  # the in-flight units finished after the error
+    assert sorted(llm_rows(ex)) == [
+        ("unit-0", True, None),
+        ("unit-1", True, None),
+        ("unit-2", False, "LLM_QUOTA_EXHAUSTED"),
+    ]  # their results are recorded, the failed request too
     assert query("select count(*) from app.lesson_plans where workflow_execution_id = %s", ex) == [
         (0,)
     ]
 
-    later = PlanFake()  # quota reset; the parked run is requeued
-    assert run_plan(later, ids, ex, attempts=1) == "done"
+    later = PlanFake()  # quota reset; the parked run is resumed (same thread)
+    assert run_plan(later, ids, ex, attempts=1, concurrency=3) == "done"
     assert later.calls == [(3, False)]  # units 1-2 come from the checkpoint
+    rows = llm_rows(ex)
+    assert [r[0] for r in rows if r[1]].count("unit-0") == 1  # never paid for twice
+    assert [r[0] for r in rows if r[1]].count("unit-1") == 1
+    assert len(rows) == 4
+
+
+def test_units_waiting_for_a_slot_skip_their_call_once_the_quota_is_used_up(
+    plan_job: tuple[dict[str, str], str],
+) -> None:
+    """One request slot: the first unit hits the quota; the others don't send anything."""
+    ids, ex = plan_job
+    first = PlanFake(behaviour={1: ["quota"], 2: ["quota"], 3: ["quota"]})
+    assert run_plan(first, ids, ex, concurrency=1) == "needs_attention"
+    assert len(first.calls) == 1  # whichever unit went first; no more requests after it
+    assert [r[2] for r in llm_rows(ex)] == ["LLM_QUOTA_EXHAUSTED"]  # skipped = not sent/logged
+
+    later = PlanFake()
+    assert run_plan(later, ids, ex, attempts=1) == "done"
+    assert sorted(later.calls) == [(1, False), (2, False), (3, False)]  # each exactly once
+    assert len([r for r in llm_rows(ex) if r[1]]) == 3
+
+
+def test_transient_failure_of_one_unit_keeps_the_others(
+    plan_job: tuple[dict[str, str], str],
+) -> None:
+    """LLM_UNAVAILABLE on one unit: the others are kept; the retried job redoes that unit."""
+    ids, ex = plan_job
+
+    class Unavailable(PlanFake):
+        async def generate(self, **kw: Any) -> TransportResult:
+            if "Unit: Unit 2:" in kw["prompt"]:
+                self.calls.append((2, False))
+                raise TransientTransportError(503)
+            return await super().generate(**kw)
+
+    first = Unavailable()
+    with pytest.raises(RetryableJobError):
+        run_plan(first, ids, ex)
+    assert execution(ex)["error"] == "LLM_UNAVAILABLE"
+    assert sorted(set(first.calls)) == [(1, False), (2, False), (3, False)]
+    later = PlanFake()
+    assert run_plan(later, ids, ex, attempts=1) == "done"
+    assert later.calls == [(2, False)]

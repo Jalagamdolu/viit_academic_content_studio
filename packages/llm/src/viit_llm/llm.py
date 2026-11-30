@@ -41,6 +41,7 @@ from viit_llm.errors import (
     LLM_NOT_CONFIGURED,
     LLM_QUOTA_EXHAUSTED,
     LLM_REQUEST_REJECTED,
+    LLM_SKIPPED,
     LLM_UNAVAILABLE,
     DailyQuotaError,
     LlmError,
@@ -130,12 +131,18 @@ class LlmClient:
         fallback_model: str | None = None,
         thinking_level: str | None = None,
         on_event: EventHook | None = None,
+        go_ahead: Callable[[], bool] | None = None,
+        on_daily_quota: Callable[[], None] | None = None,
     ) -> LlmResult[T]:
         """Return a validated `response_schema` instance or raise LlmError.
 
         `fallback_model`: used for this call when `model` is overloaded (503) after
         QUICK_RETRIES quick retries. `thinking_level` is mapped to the nearest level each
         model supports. `on_event("llm_busy" | "llm_ok")` lets the caller show status.
+        `go_ahead()` is checked once a concurrency slot is free, right before each request;
+        False raises LlmError(LLM_SKIPPED) without sending anything. `on_daily_quota()` runs
+        synchronously the moment a daily-quota error comes back, before the next queued call
+        can check `go_ahead`.
         """
         ctx = {
             "workflow_id": str(workflow_id),
@@ -197,6 +204,8 @@ class LlmClient:
                 record=base_record,
                 ctx=ctx,
                 on_event=on_event,
+                go_ahead=go_ahead,
+                on_daily_quota=on_daily_quota,
             )
             latency_ms = int((time.perf_counter() - started) * 1000)
             u = result.usage
@@ -266,6 +275,8 @@ class LlmClient:
         record: Callable[..., LlmCallRecord],
         ctx: dict[str, Any],
         on_event: EventHook | None,
+        go_ahead: Callable[[], bool] | None = None,
+        on_daily_quota: Callable[[], None] | None = None,
     ) -> tuple[TransportResult, int, str]:
         """Call the transport with retries; returns (result, retries, model that answered).
 
@@ -284,6 +295,9 @@ class LlmClient:
             attempts_on_current += 1
             try:
                 async with self._slots:
+                    if go_ahead is not None and not go_ahead():
+                        log.info("llm.skipped", **ctx)
+                        raise LlmError(LLM_SKIPPED, "not sent: the caller stopped further calls")
                     result = await self._transport.generate(
                         model=current,
                         prompt=prompt,
@@ -334,6 +348,8 @@ class LlmClient:
             except DailyQuotaError as exc:
                 # Quota guard: a used-up daily quota is not retried and does not fall back
                 # (both would only burn requests); the caller parks the job.
+                if on_daily_quota is not None:
+                    on_daily_quota()  # before any await: queued calls must see it first
                 await self._store.record(
                     record(current, error_code=LLM_QUOTA_EXHAUSTED, retry_count=retries)
                 )

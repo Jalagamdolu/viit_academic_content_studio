@@ -67,6 +67,15 @@ The run keeps its LangGraph checkpoint and its valid `llm_calls`, so once the qu
 (midnight Pacific for Gemini) requeueing the same Procrastinate job resumes it: finished units
 are not called again.
 
+**Parallel units (lesson plans) never lose paid work.** A unit whose Gemini call fails does
+not raise inside the parallel step (that would cancel sibling units mid-request: paid for,
+then lost, then paid for again on resume). It records the failure in the graph state; units
+already in flight finish and are checkpointed with their `llm_calls` rows. Units still
+waiting for a request slot skip their call once the quota is known to be used up
+(`LlmClient.generate(go_ahead=..., on_daily_quota=...)`; a skipped call sends nothing and is
+not logged). After the join, the `park` node raises the failure; on resume only the failed
+units are sent again. The same path handles `LLM_UNAVAILABLE` (the job is retried).
+
 **Resume** (admin only): the web page *Stopped jobs* (`/admin/jobs`) lists jobs stopped with
 `LLM_QUOTA_EXHAUSTED` or `LLM_UNAVAILABLE` (`GET /jobs/resumable`). *Resume*
 (`POST /jobs/{id}/resume` -> SQL `app.resume_job`) puts the **same** Procrastinate row back to

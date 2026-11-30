@@ -10,6 +10,9 @@ LLM_UNAVAILABLE = "LLM_UNAVAILABLE"  # 429/5xx/timeouts after all retries
 LLM_QUOTA_EXHAUSTED = "LLM_QUOTA_EXHAUSTED"
 LLM_REQUEST_REJECTED = "LLM_REQUEST_REJECTED"  # 4xx other than 429 (bad request, auth, safety)
 LLM_NOT_CONFIGURED = "LLM_NOT_CONFIGURED"  # no API key / model
+# The caller said not to send the request (e.g. the daily quota is already known to be
+# used up). Nothing was sent, so nothing is recorded in ops.llm_calls.
+LLM_SKIPPED = "LLM_SKIPPED"
 
 
 class LlmError(RuntimeError):

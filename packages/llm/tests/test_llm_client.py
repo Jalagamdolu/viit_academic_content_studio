@@ -253,3 +253,12 @@ def test_retry_after_parsing() -> None:
     assert retry_after_from_details(body) == 12.0
     assert retry_after_from_details({"error": {"details": []}}) is None
     assert retry_after_from_details("nope") is None
+
+
+def test_go_ahead_false_sends_and_records_nothing() -> None:
+    client, transport, store, _ = make([VALID])
+    with pytest.raises(LlmError) as err:
+        run(client, go_ahead=lambda: False)
+    assert err.value.code == "LLM_SKIPPED"
+    assert transport.calls == [] and store.rows == []  # not sent, so not logged or billed
+    assert run(client, go_ahead=lambda: True).value.units == ["Arrays", "Lists"]
