@@ -12,6 +12,8 @@ dependencies = [
     "procrastinate>=3.0",
     "langgraph>=1.2.24",
     "langgraph-checkpoint-postgres>=3.2.1",
+    "google-api-python-client>=2.202.0",
+    "google-auth>=2.63.1",
 ]
 
 [build-system]

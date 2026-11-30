@@ -15,6 +15,9 @@ from viit_llm.llm import LlmClient
 from viit_llm.store import PostgresCallStore
 from viit_llm.transport import GoogleGenAITransport
 
+from viit_worker.delivery.alerts import Mailer, build_mailer
+from viit_worker.delivery.drive import DriveClient, build_drive_client
+
 
 @dataclass
 class WorkerDeps:
@@ -25,6 +28,8 @@ class WorkerDeps:
     llm: LlmClient
     checkpointer: Any = None  # LangGraph AsyncPostgresSaver (tables in ops)
     checkpointer_pool: AsyncConnectionPool | None = None
+    drive: DriveClient | None = None  # delivery after release (local folder or Google)
+    mailer: Mailer | None = None  # alerts: links only
 
 
 _deps: WorkerDeps | None = None
@@ -81,7 +86,12 @@ def build_deps(settings: Settings) -> WorkerDeps:
         settings=settings,
         pool=pool,
         storage=SupabaseStorage(settings.supabase_url, settings.supabase_storage_key),
-        converter=GotenbergClient(settings.gotenberg_url),
+        converter=GotenbergClient(
+            settings.gotenberg_url,
+            username=settings.gotenberg_username,
+            password=settings.gotenberg_password,
+            timeout_s=settings.gotenberg_timeout_s,
+        ),
         llm=LlmClient(
             transport=transport,
             store=PostgresCallStore(pool),
@@ -90,4 +100,6 @@ def build_deps(settings: Settings) -> WorkerDeps:
         ),
         checkpointer=create_checkpointer(checkpointer_pool),
         checkpointer_pool=checkpointer_pool,
+        drive=build_drive_client(settings),
+        mailer=build_mailer(settings),
     )

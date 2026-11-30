@@ -59,6 +59,15 @@ jobs:
         with:
           version: "0.13.10"
       - run: uv sync --frozen
+      # The hardened Gotenberg image (infra/gotenberg) for the DOCX -> PDF integration test.
+      - name: Start Gotenberg
+        run: |
+          docker build -t viit-gotenberg:ci infra/gotenberg
+          docker run -d --name gotenberg -p 127.0.0.1:3100:3000 \
+            -e GOTENBERG_API_BASIC_AUTH_USERNAME=viit \
+            -e GOTENBERG_API_BASIC_AUTH_PASSWORD=gotenberg-ci-only viit-gotenberg:ci
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:3100/health && break; sleep 2; done
+        timeout-minutes: 5
       # Tests run on a separate `viit_test` database built from migrations + seed.
       - run: uv run python supabase/scripts/test_db.py --pgtap
         timeout-minutes: 5
@@ -66,3 +75,6 @@ jobs:
         timeout-minutes: 10
         env:
           REQUIRE_DB: "1"
+          GOTENBERG_TEST_URL: http://127.0.0.1:3100
+          GOTENBERG_TEST_USERNAME: viit
+          GOTENBERG_TEST_PASSWORD: gotenberg-ci-only

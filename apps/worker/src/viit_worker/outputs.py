@@ -1,0 +1,525 @@
+"""Rendering and delivery of approved documents (no AI calls).
+
+render_output: approved/released entity -> active template -> docxtpl -> Gotenberg PDF ->
+private bucket, one app.output_versions row per (entity, version, template version).
+Running it again is a no-op (idempotent), so retries and re-queues are safe.
+
+deliver_output: released entity only -> (render if needed) -> Drive folder from config ->
+upload DOCX + PDF (a new revision of the same Drive files on re-release) -> email alert
+with links only. Never called for question papers (rule 5).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import uuid
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from psycopg.types.json import Jsonb
+from viit_core.db import Conn
+from viit_core.logging import get_logger
+from viit_core.storage import StorageError
+from viit_documents.gotenberg import ConversionError
+from viit_documents.mapping import (
+    SourceApproval,
+    SourceCell,
+    SourceCoPo,
+    SourceCourse,
+    SourceSession,
+    SourceSlot,
+    SourceUnit,
+    course_file_doc,
+    lesson_plan_doc,
+)
+from viit_documents.render import RenderError, render_docx
+from viit_documents.templates import is_repo_path, read_repo_template
+
+from viit_worker.delivery.alerts import Alert, Mailer
+from viit_worker.delivery.drive import DriveClient, clean_part, folder_parts
+from viit_worker.deps import WorkerDeps
+from viit_worker.jobs import JobFailedError, fetch_all, fetch_one
+
+log = get_logger("viit_worker.outputs")
+
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+PDF_MIME = "application/pdf"
+FINAL = ("approved", "released")
+LABELS: dict[str, str] = {"lesson_plan": "Lesson plan", "course_file": "Course file"}
+APP_PATHS: dict[str, str] = {
+    "lesson_plan": "/lesson-plans/{id}",
+    "course_file": "/course-files/{id}",
+}
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+@dataclass(frozen=True)
+class Entity:
+    type: str
+    id: UUID
+    version: int
+    status: str
+    offering_id: UUID
+
+
+# ---------------------------------------------------------------- loading
+async def load_entity(conn: Conn, entity_type: str, entity_id: UUID) -> Entity | None:
+    table = {"lesson_plan": "app.lesson_plans", "course_file": "app.course_files"}.get(entity_type)
+    if table is None:
+        raise JobFailedError("UNSUPPORTED_ENTITY")
+    row = await fetch_one(
+        conn,
+        f"select id, version, status::text as status, offering_id from {table} where id = %s",  # noqa: S608 - table from a fixed map
+        (entity_id,),
+    )
+    if row is None:
+        return None
+    return Entity(entity_type, row["id"], row["version"], row["status"], row["offering_id"])
+
+
+async def load_course(conn: Conn, offering_id: UUID) -> tuple[SourceCourse, dict[str, Any]]:
+    row = await fetch_one(
+        conn,
+        "select c.code, c.title, c.credits, c.program_id, d.code as department_code, "
+        "d.name as department, r.code as regulation, o.academic_year, o.semester, o.section, "
+        "coalesce(nullif(p.full_name, ''), p.email, '') as faculty, p.email as faculty_email "
+        "from app.course_offerings o join app.courses c on c.id = o.course_id "
+        "join app.departments d on d.id = c.department_id "
+        "join app.regulations r on r.id = c.regulation_id "
+        "left join app.profiles p on p.id = o.faculty_id where o.id = %s",
+        (offering_id,),
+    )
+    if row is None:
+        raise JobFailedError("OFFERING_NOT_FOUND")
+    return SourceCourse.model_validate(row), row
+
+
+async def load_approval(conn: Conn, entity: Entity) -> SourceApproval:
+    rows = await fetch_all(
+        conn,
+        "select a.to_state::text as to_state, a.created_at, "
+        "coalesce(nullif(p.full_name, ''), p.email, '') as actor "
+        "from app.approvals a left join app.profiles p on p.id = a.actor_id "
+        "where a.entity_type = %s and a.entity_id = %s and a.entity_version = %s "
+        "order by a.created_at",
+        (entity.type, entity.id, entity.version),
+    )
+    last = {r["to_state"]: r for r in rows}
+    return SourceApproval(
+        version=entity.version,
+        status=entity.status,
+        submitted_by=last["submitted"]["actor"] if "submitted" in last else "",
+        approved_by=last["approved"]["actor"] if "approved" in last else "",
+        approved_at=last["approved"]["created_at"] if "approved" in last else None,
+        released_at=last["released"]["created_at"] if "released" in last else None,
+    )
+
+
+async def load_outcomes(conn: Conn, syllabus_version_id: UUID) -> list[tuple[str, str]]:
+    rows = await fetch_all(
+        conn,
+        "select code, statement from app.course_outcomes where syllabus_version_id = %s "
+        "order by position, code",
+        (syllabus_version_id,),
+    )
+    return [(r["code"], r["statement"]) for r in rows]
+
+
+async def load_co_po(conn: Conn, matrix_id: UUID | None, program_id: UUID | None) -> SourceCoPo:
+    matrix = None
+    if matrix_id is not None:
+        matrix = await fetch_one(
+            conn,
+            "select syllabus_version_id, status::text as status, averages, averaging_method "
+            "from app.co_po_matrices where id = %s",
+            (matrix_id,),
+        )
+    if matrix is None or matrix["status"] != "confirmed" or matrix["averages"] is None:
+        raise JobFailedError("CO_PO_NOT_CONFIRMED")
+    outcomes = await fetch_all(
+        conn,
+        "select code from app.program_outcomes where program_id = %s "
+        "union all select code from app.pso where program_id = %s",
+        (program_id, program_id),
+    )
+    cos = await load_outcomes(conn, matrix["syllabus_version_id"])
+    cells = await fetch_all(
+        conn,
+        "select co.code as co, coalesce(po.code, ps.code) as outcome, m.level "
+        "from app.co_po_mappings m join app.course_outcomes co on co.id = m.course_outcome_id "
+        "left join app.program_outcomes po on po.id = m.program_outcome_id "
+        "left join app.pso ps on ps.id = m.pso_id where co.syllabus_version_id = %s",
+        (matrix["syllabus_version_id"],),
+    )
+    return SourceCoPo(
+        course_outcomes=[c for c, _ in cos],
+        outcomes=[o["code"] for o in outcomes],
+        cells=[SourceCell.model_validate(c) for c in cells],
+        averages=matrix["averages"],
+        method=matrix["averaging_method"],
+    )
+
+
+async def load_sessions(conn: Conn, plan_id: UUID) -> list[SourceSession]:
+    rows = await fetch_all(
+        conn,
+        "select s.session_no, s.planned_date, s.weekday, s.period, s.slot_kind::text as slot_kind, "
+        "u.number as unit_number, s.title, s.objective, s.method, s.co_codes, s.activity, "
+        "s.book_references, s.is_buffer, "
+        "coalesce((select array_agg(t.title order by array_position(s.topic_ids, t.id)) "
+        "from app.topics t where t.id = any (s.topic_ids)), '{}') as topics "
+        "from app.lesson_sessions s left join app.units u on u.id = s.unit_id "
+        "where s.lesson_plan_id = %s order by s.session_no",
+        (plan_id,),
+    )
+    return [SourceSession.model_validate(r) for r in rows]
+
+
+async def load_units(conn: Conn, syllabus_version_id: UUID) -> list[SourceUnit]:
+    units = await fetch_all(
+        conn,
+        "select id, number, title, planned_hours as hours from app.units "
+        "where syllabus_version_id = %s order by position, number",
+        (syllabus_version_id,),
+    )
+    topics = await fetch_all(
+        conn,
+        "select t.unit_id, t.title, t.planned_hours from app.topics t join app.units u "
+        "on u.id = t.unit_id where u.syllabus_version_id = %s order by t.position",
+        (syllabus_version_id,),
+    )
+    return [
+        SourceUnit(
+            number=u["number"],
+            title=u["title"],
+            hours=u["hours"],
+            topics=[(t["title"], t["planned_hours"]) for t in topics if t["unit_id"] == u["id"]],
+        )
+        for u in units
+    ]
+
+
+async def build_document(conn: Conn, entity: Entity, template_version: str) -> Any:
+    course, course_row = await load_course(conn, entity.offering_id)
+    approval = await load_approval(conn, entity)
+    today = dt.datetime.now(dt.UTC).date()
+    if entity.type == "lesson_plan":
+        plan = await fetch_one(
+            conn,
+            "select syllabus_version_id, co_po_matrix_id from app.lesson_plans where id = %s",
+            (entity.id,),
+        )
+        if plan is None:
+            raise JobFailedError("ENTITY_NOT_FOUND")
+        return lesson_plan_doc(
+            course=course,
+            approval=approval,
+            course_outcomes=await load_outcomes(conn, plan["syllabus_version_id"]),
+            co_po=await load_co_po(conn, plan["co_po_matrix_id"], course_row["program_id"]),
+            sessions=await load_sessions(conn, entity.id),
+            generated_on=today,
+            template_version=template_version,
+        )
+    cf = await fetch_one(
+        conn,
+        "select f.syllabus_version_id, f.co_po_matrix_id, f.lesson_plan_id, f.checklist, "
+        "v.textbooks, v.reference_books from app.course_files f "
+        "left join app.syllabus_versions v on v.id = f.syllabus_version_id where f.id = %s",
+        (entity.id,),
+    )
+    if cf is None:
+        raise JobFailedError("ENTITY_NOT_FOUND")
+    if cf["syllabus_version_id"] is None or cf["lesson_plan_id"] is None:
+        raise JobFailedError("COURSE_FILE_INCOMPLETE")
+    slots = await fetch_all(
+        conn,
+        "select weekday, start_period, periods, kind::text as kind "
+        "from app.offering_timetable_slots where offering_id = %s",
+        (entity.offering_id,),
+    )
+    sections = [
+        (s["title"], s["state"], "" if s["state"] == "done" else s["reason"])
+        for s in (cf["checklist"] or {}).get("sections", [])
+    ]
+    return course_file_doc(
+        course=course,
+        approval=approval,
+        sections=sections,
+        units=await load_units(conn, cf["syllabus_version_id"]),
+        course_outcomes=await load_outcomes(conn, cf["syllabus_version_id"]),
+        co_po=await load_co_po(conn, cf["co_po_matrix_id"], course_row["program_id"]),
+        sessions=await load_sessions(conn, cf["lesson_plan_id"]),
+        timetable=[SourceSlot.model_validate(s) for s in slots],
+        textbooks=cf["textbooks"] or [],
+        reference_books=cf["reference_books"] or [],
+        generated_on=today,
+        template_version=template_version,
+    )
+
+
+# ---------------------------------------------------------------- render
+async def _template_bytes(deps: WorkerDeps, storage_path: str) -> bytes:
+    if is_repo_path(storage_path):
+        return read_repo_template(storage_path)
+    return await deps.storage.download(deps.settings.storage_bucket_course_files, storage_path)
+
+
+async def _audit(deps: WorkerDeps, action: str, entity_id: UUID, details: dict[str, Any]) -> None:
+    async with deps.pool.connection() as conn:
+        await conn.execute(
+            "insert into ops.audit_log (actor_kind, action, entity_type, entity_id, details) "
+            "values ('worker', %s, 'output_version', %s, %s)",
+            (action, str(entity_id), Jsonb(details)),
+        )
+
+
+async def render_output(
+    deps: WorkerDeps,
+    *,
+    entity_type: str,
+    entity_id: UUID,
+    entity_version: int,
+    execution_id: UUID | None = None,
+) -> dict[str, Any]:
+    """Render once per (entity, version, active template). Returns ids/counts only."""
+    async with deps.pool.connection() as conn:
+        entity = await load_entity(conn, entity_type, entity_id)
+        if entity is None:
+            raise JobFailedError("ENTITY_NOT_FOUND")
+        if entity.version != entity_version:
+            raise JobFailedError("STALE_VERSION")
+        if entity.status not in FINAL:
+            raise JobFailedError("NOT_APPROVED")  # drafts are never rendered
+        template = await fetch_one(
+            conn,
+            "select id, version, storage_path from app.templates where name = %s and active",
+            (entity_type,),
+        )
+        if template is None:
+            raise JobFailedError("NO_ACTIVE_TEMPLATE")
+        existing = await fetch_one(
+            conn,
+            "select id from app.output_versions where entity_type = %s and entity_id = %s "
+            "and version = %s and template_id = %s",
+            (entity_type, entity_id, entity_version, template["id"]),
+        )
+        if existing is not None:
+            return {"output_version_id": str(existing["id"]), "created": False}
+        requester = None
+        if execution_id is not None:
+            ex = await fetch_one(
+                conn,
+                "select requested_by from ops.workflow_executions where id = %s",
+                (execution_id,),
+            )
+            requester = ex["requested_by"] if ex else None
+        document = await build_document(conn, entity, template["version"])
+
+    try:
+        template_bytes = await _template_bytes(deps, template["storage_path"])
+    except StorageError as exc:
+        raise JobFailedError("TEMPLATE_UNAVAILABLE", transient=exc.status >= 500) from exc
+    try:
+        docx = render_docx(template_bytes, document)
+    except RenderError as exc:
+        log.warning("output.render_failed", entity_id=str(entity_id), error=type(exc).__name__)
+        raise JobFailedError("RENDER_FAILED") from exc
+    try:
+        pdf = await deps.converter.docx_to_pdf(docx)
+    except ConversionError as exc:
+        raise JobFailedError("PDF_CONVERSION_FAILED", transient=True) from exc
+
+    bucket = deps.settings.storage_bucket_course_files
+    stem = f"outputs/{entity.offering_id}/{uuid.uuid4().hex}"
+    try:
+        await deps.storage.upload(bucket, f"{stem}.docx", docx, DOCX_MIME)
+        await deps.storage.upload(bucket, f"{stem}.pdf", pdf, PDF_MIME)
+    except StorageError as exc:
+        raise JobFailedError("STORAGE_UNAVAILABLE", transient=exc.status >= 500) from exc
+
+    async with deps.pool.connection() as conn:
+        row = await fetch_one(
+            conn,
+            "insert into app.output_versions (offering_id, entity_type, entity_id, version, "
+            "template_id, template_version, template_sha256, docx_path, pdf_path, docx_sha256, "
+            "pdf_sha256, created_by, workflow_execution_id) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "on conflict (entity_type, entity_id, version, template_id) do nothing returning id",
+            (
+                entity.offering_id,
+                entity_type,
+                entity_id,
+                entity_version,
+                template["id"],
+                template["version"],
+                sha256(template_bytes),
+                f"{stem}.docx",
+                f"{stem}.pdf",
+                sha256(docx),
+                sha256(pdf),
+                requester,
+                execution_id,
+            ),
+        )
+    if row is None:  # another run won the race: drop our copies, use theirs
+        for ext in ("docx", "pdf"):
+            try:
+                await deps.storage.delete(bucket, f"{stem}.{ext}")
+            except StorageError:
+                log.warning("output.cleanup_failed", path_kind=ext)
+        return await render_output(
+            deps, entity_type=entity_type, entity_id=entity_id, entity_version=entity_version
+        )
+    details = {
+        "entity_type": entity_type,
+        "entity_id": str(entity_id),
+        "entity_version": entity_version,
+        "template_version": template["version"],
+        "docx_sha256": sha256(docx),
+        "pdf_sha256": sha256(pdf),
+    }
+    await _audit(deps, "output.rendered", row["id"], details)
+    log.info("output.rendered", output_version_id=str(row["id"]), entity_type=entity_type)
+    return {"output_version_id": str(row["id"]), "created": True}
+
+
+# ---------------------------------------------------------------- deliver
+async def deliver_output(
+    deps: WorkerDeps,
+    drive: DriveClient,
+    mailer: Mailer,
+    *,
+    entity_type: str,
+    entity_id: UUID,
+    entity_version: int,
+    execution_id: UUID | None = None,
+) -> dict[str, Any]:
+    async with deps.pool.connection() as conn:
+        entity = await load_entity(conn, entity_type, entity_id)
+    if entity is None:
+        raise JobFailedError("ENTITY_NOT_FOUND")
+    if entity.status != "released" or entity.version != entity_version:
+        raise JobFailedError("NOT_RELEASED")  # rule 2: delivery only after release
+
+    rendered = await render_output(
+        deps,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        entity_version=entity_version,
+        execution_id=execution_id,
+    )
+    output_id = UUID(rendered["output_version_id"])
+    async with deps.pool.connection() as conn:
+        out = await fetch_one(
+            conn,
+            "select id, docx_path, pdf_path, delivered_at, drive_pdf_file_id, drive_pdf_link, "
+            "drive_folder_path from app.output_versions where id = %s",
+            (output_id,),
+        )
+        if out is None:
+            raise JobFailedError("OUTPUT_NOT_FOUND")
+        if out["delivered_at"] is not None:
+            return {"output_version_id": str(output_id), "delivered": False}
+        previous = await fetch_one(
+            conn,
+            "select drive_docx_file_id, drive_pdf_file_id from app.output_versions "
+            "where offering_id = %s and entity_type = %s and drive_pdf_file_id is not null "
+            "order by delivered_at desc limit 1",
+            (entity.offering_id, entity_type),
+        )
+        course, course_row = await load_course(conn, entity.offering_id)
+        hod_emails = await fetch_all(
+            conn,
+            "select distinct p.email from app.approvals a join app.profiles p on p.id = a.actor_id "
+            "where a.entity_type = %s and a.entity_id = %s and a.to_state = 'released'",
+            (entity_type, entity_id),
+        )
+
+    fields = {
+        "department": course_row["department_code"],
+        "course_code": course.code,
+        "course_title": course.title,
+        "academic_year": course.academic_year,
+        "semester": str(course.semester),
+        "section": course.section,
+    }
+    parts = folder_parts(deps.settings.drive_folder_layout, fields)
+    bucket = deps.settings.storage_bucket_course_files
+    try:
+        docx = await deps.storage.download(bucket, out["docx_path"])
+        pdf = await deps.storage.download(bucket, out["pdf_path"])
+    except StorageError as exc:
+        raise JobFailedError("STORAGE_UNAVAILABLE", transient=exc.status >= 500) from exc
+    name = clean_part(f"{course.code} {LABELS[entity_type]}")
+    try:
+        folder_id = await drive.ensure_folder(parts)
+        docx_file = await drive.upload(
+            folder_id,
+            f"{name}.docx",
+            docx,
+            DOCX_MIME,
+            previous["drive_docx_file_id"] if previous else None,
+        )
+        pdf_file = await drive.upload(
+            folder_id,
+            f"{name}.pdf",
+            pdf,
+            PDF_MIME,
+            previous["drive_pdf_file_id"] if previous else None,
+        )
+    except JobFailedError:
+        raise
+    except Exception as exc:  # Drive/HTTP/OS errors: retry later
+        log.warning("output.drive_failed", error=type(exc).__name__)
+        raise JobFailedError("DRIVE_UNAVAILABLE", transient=True) from exc
+
+    folder_path = "/".join(parts)
+    async with deps.pool.connection() as conn:
+        await conn.execute(
+            "update app.output_versions set drive_folder_path = %s, drive_docx_file_id = %s, "
+            "drive_pdf_file_id = %s, drive_pdf_link = %s, delivered_at = now() where id = %s",
+            (folder_path, docx_file.id, pdf_file.id, pdf_file.web_link, output_id),
+        )
+    await _audit(
+        deps,
+        "output.delivered",
+        output_id,
+        {
+            "drive_folder_path": folder_path,
+            "new_revision": previous is not None,
+            "entity_type": entity_type,
+            "entity_version": entity_version,
+        },
+    )
+
+    recipients = sorted(
+        {e for e in [course_row["faculty_email"], *(r["email"] for r in hod_emails)] if e}
+    )
+    label = LABELS[entity_type].lower()
+    app_link = deps.settings.app_public_url.rstrip("/") + APP_PATHS[entity_type].format(
+        id=entity_id
+    )
+    alert = Alert(
+        to=recipients,
+        subject=f"Released: {label} {course.code} section {course.section} (v{entity_version})",
+        body=(
+            f"The {label} for {course.code}, {course.academic_year}, section {course.section} "
+            f"(version {entity_version}) has been released.\n\n"
+            f"Drive (PDF): {pdf_file.web_link}\n"
+            f"Studio: {app_link}\n"
+        ),
+    )
+    sent = 0
+    try:
+        if recipients:
+            await mailer.send(alert)
+            sent = len(recipients)
+    except Exception as exc:  # an alert must not undo a delivery
+        log.warning("alert.email_failed", error=type(exc).__name__)
+    await _audit(deps, "alert.email", output_id, {"recipients": len(recipients), "sent": sent})
+    return {"output_version_id": str(output_id), "delivered": True, "emails": sent}

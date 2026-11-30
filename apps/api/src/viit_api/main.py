@@ -31,7 +31,9 @@ from viit_api.routers import (
     me,
     module1,
     offerings,
+    outputs,
     syllabus,
+    templates,
 )
 
 log = get_logger("viit_api")
@@ -160,6 +162,8 @@ def create_app(
     app.include_router(syllabus.router)
     app.include_router(jobs.router)
     app.include_router(module1.router)
+    app.include_router(outputs.router)
+    app.include_router(templates.router)
     return app
 
 

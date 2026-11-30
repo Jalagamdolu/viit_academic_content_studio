@@ -22,6 +22,22 @@ approval at every step.
 
 On macOS/Linux use the usual installers (`brew install uv`, `corepack enable pnpm`, `brew install supabase/tap/supabase`).
 
+### Disk space
+
+Keep **15–20 GB free** on the drive that holds Docker's data (Docker Desktop → Settings →
+Resources → Advanced → disk image location) and a few GB on the system drive for the
+uv/pnpm caches and the virtual environment. To reclaim space safely:
+
+1. `docker builder prune -f`: unused build cache only (no images, containers or volumes).
+2. `uv cache prune`, `pnpm store prune`, `npm cache clean --force`.
+3. With the WSL2 backend, the virtual disk (`docker_data.vhdx`) does not shrink by itself.
+   Quit Docker Desktop, run `wsl --shutdown`, then in an admin `diskpart`:
+   `select vdisk file="<path>\docker_data.vhdx"`, `attach vdisk readonly`, `compact vdisk`,
+   `detach vdisk`, `exit`.
+
+**Never** use Docker Desktop's "Clean / Purge data" or `docker volume prune`: the local
+Supabase database and storage live in Docker volumes.
+
 ## First-time setup
 
 ```powershell
@@ -106,6 +122,14 @@ uv run python evals/run_eval.py --fake   # eval pipeline self-check (no key)
 uv run python evals/run_eval.py          # real Gemini on the synthetic syllabi
 $env:RUN_LIVE_GEMINI="1"; uv run pytest packages/llm/tests/test_live_gemini.py   # optional live test
 ```
+
+## Documents and course files (Phase 5)
+HoD **approves** a lesson plan or course file → the worker renders the active Word template
+(DOCX) and Gotenberg converts it (PDF) → **Documents** panel with downloads → HoD **Releases** →
+delivered to Drive (locally `./var/drive`) and an email with links is sent (local mail catcher:
+http://127.0.0.1:54324). **Course file** page per offering: checklist (done / pending / missing,
+with fix links) → create → submit → approve → release. Admins upload and activate Word templates
+on **Templates**. Details: [docs/documents.md](docs/documents.md).
 
 ## Module 1 flow (Phase 4)
 Locked syllabus → **CO–PO matrix** (AI suggests levels with reasons, faculty edits, confirms;

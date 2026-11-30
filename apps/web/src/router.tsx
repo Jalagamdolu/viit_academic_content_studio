@@ -12,6 +12,8 @@ import { CoPoPage } from '@/pages/CoPoPage'
 import { LessonPlanPage } from '@/pages/LessonPlanPage'
 import { LessonPlansPage } from '@/pages/LessonPlansPage'
 import { AdminJobsPage } from '@/pages/AdminJobsPage'
+import { AdminTemplatesPage } from '@/pages/AdminTemplatesPage'
+import { CourseFilePage } from '@/pages/CourseFilePage'
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -29,6 +31,8 @@ export const router = createBrowserRouter([
           { path: '/offerings/:offeringId/lesson-plans', element: <LessonPlansPage /> },
           { path: '/lesson-plans/:planId', element: <LessonPlanPage /> },
           { path: '/admin/jobs', element: <AdminJobsPage /> },
+          { path: '/admin/templates', element: <AdminTemplatesPage /> },
+          { path: '/offerings/:offeringId/course-file', element: <CourseFilePage /> },
         ],
       },
     ],

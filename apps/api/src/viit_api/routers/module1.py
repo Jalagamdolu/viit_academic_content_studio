@@ -47,6 +47,14 @@ def unprocessable(message: str, code: str, **extra: Any) -> HTTPException:
     )
 
 
+async def use_job_queue(ctx: Ctx, request: Request) -> None:
+    """Approvals queue render/deliver jobs in the database (trigger on app.approvals);
+    tell it which Procrastinate queue this API uses (tests use their own)."""
+    await ctx.conn.execute(
+        "select set_config('app.job_queue', %s, true)", (request.app.state.settings.job_queue,)
+    )
+
+
 async def _enqueue(
     ctx: Ctx,
     request: Request,
@@ -525,6 +533,7 @@ class LessonPlanOut(BaseModel):
     can_edit: bool
     can_submit: bool
     can_review: bool  # approve / request changes
+    can_release: bool = False  # approved -> released (Drive delivery + alert)
 
 
 async def _plan(ctx: Ctx, plan_id: UUID) -> dict[str, Any]:
@@ -698,6 +707,8 @@ async def _plan_out(ctx: Ctx, request: Request, plan_id: UUID) -> LessonPlanOut:
         and is_allowed(ctx.user, Action.SUBMIT, resource),
         can_review=p["status_text"] == "submitted"
         and is_allowed(ctx.user, Action.APPROVE, resource),
+        can_release=p["status_text"] == "approved"
+        and is_allowed(ctx.user, Action.RELEASE, resource),
     )
 
 
@@ -793,8 +804,12 @@ async def _transition(
                 "VALIDATION_FAILED",
                 report=report.model_dump(mode="json"),
             )
+    elif action == Action.RELEASE:
+        if p["status_text"] != "approved":
+            raise conflict("Only an approved plan can be released.", "NOT_APPROVED")
     elif p["status_text"] != "submitted":
         raise conflict("Only a submitted plan can be reviewed.", "NOT_SUBMITTED")
+    await use_job_queue(ctx, request)
     await ctx.conn.execute(
         "insert into app.approvals (offering_id, entity_type, entity_id, entity_version, "
         "from_state, "
@@ -838,4 +853,14 @@ async def request_changes(
         raise unprocessable("Say what should change.", "COMMENT_REQUIRED")
     return await _transition(
         ctx, request, plan_id, Action.REQUEST_CHANGES, "changes_requested", body.comment
+    )
+
+
+@router.post("/lesson-plans/{plan_id}/release", response_model=LessonPlanOut)
+async def release_plan(
+    plan_id: UUID, request: Request, ctx: Ctx, body: ReviewIn | None = None
+) -> LessonPlanOut:
+    """HoD releases an approved plan: queues delivery to Drive and the email alert."""
+    return await _transition(
+        ctx, request, plan_id, Action.RELEASE, "released", (body or ReviewIn()).comment
     )

@@ -31,3 +31,5 @@ These details are **not invented** in code. Each has a `TODO(VIIT)` where it mat
 | 25 | Lab sessions: are they planned in the same lesson plan, a separate lab plan, or not at all? (labs are counted, not allocated, for now) | Module 1 | To agree |
 | 26 | Is one theory slot one hour for every course? How are tutorials counted? | Allocation | Waiting |
 | 27 | Who may release an approved lesson plan, and does release trigger Drive delivery (Phase 5)? | Approvals | To agree |
+| 28 | Course file contents for NBA/NAAC: which sections, in what order, which are mandatory (`viit_rules.course_file.SECTIONS`; a synthetic list for now) | Course file | Waiting |
+| 29 | Fonts and fields used by VIIT's real Word templates (install the fonts in `infra/gotenberg`; confirm `template_types` fields) | Documents | Waiting |

@@ -48,15 +48,25 @@ services:
         required: false
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    environment:
+      # Local Drive stand-in (DRIVE_BACKEND=local) is a folder on the host: ./var/drive
+      DRIVE_LOCAL_ROOT: /drive
+    volumes:
+      - ./var/drive:/drive
     depends_on:
       - gotenberg
     restart: unless-stopped
     networks: [edge, documents]
 
   gotenberg:
-    image: gotenberg/gotenberg:8
+    # Pinned Gotenberg + fonts, LibreOffice route only, basic auth (infra/gotenberg).
+    build:
+      context: infra/gotenberg
     # No published ports and an internal-only network: reachable from the worker only,
     # with no internet access of its own.
+    environment:
+      GOTENBERG_API_BASIC_AUTH_USERNAME: ${GOTENBERG_USERNAME:?set GOTENBERG_USERNAME in .env}
+      GOTENBERG_API_BASIC_AUTH_PASSWORD: ${GOTENBERG_PASSWORD:?set GOTENBERG_PASSWORD in .env}
     restart: unless-stopped
     networks: [documents]
 

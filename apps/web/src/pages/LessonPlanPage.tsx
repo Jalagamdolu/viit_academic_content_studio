@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { OutputsPanel } from '@/components/OutputsPanel'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
@@ -74,7 +75,7 @@ export function LessonPlanPage() {
     onSuccess: onSaved,
   })
   const act = useMutation({
-    mutationFn: (action: 'submit' | 'approve' | 'request-changes') =>
+    mutationFn: (action: 'submit' | 'approve' | 'request-changes' | 'release') =>
       apiSend<LessonPlan>('POST', `/lesson-plans/${planId}/${action}`, { comment: comment || null }),
     onSuccess: (p) => {
       setComment('')
@@ -141,6 +142,16 @@ export function LessonPlanPage() {
           </div>
         </div>
       )}
+
+      {p.can_release && (
+        <div className="flex items-center gap-2 rounded-md border border-border p-3">
+          <span className="text-sm">Approved. Releasing delivers the Word and PDF files to Drive and emails a link.</span>
+          <Button size="sm" className="ml-auto" onClick={() => act.mutate('release')} disabled={act.isPending}>
+            Release
+          </Button>
+        </div>
+      )}
+      {(p.status === 'approved' || p.status === 'released') && <OutputsPanel entityType="lesson_plan" entityId={p.id} />}
 
       {units.map((ui) => {
         const rows = p.sessions.filter((s) => s.unit_index === ui)

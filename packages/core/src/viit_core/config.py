@@ -84,7 +84,35 @@ class Settings(BaseModel):
         "Revision",
     )
 
+    # Documents: Gotenberg (internal network only, basic auth)
     gotenberg_url: str = "http://gotenberg:3000"
+    gotenberg_username: str = ""
+    gotenberg_password: str = ""
+    gotenberg_timeout_s: float = 120.0
+
+    # Delivery to Google Drive, only on release. "local" writes to a folder (dev/tests);
+    # "google" uses a service account on a Shared Drive (no domain-wide delegation).
+    drive_backend: str = "local"  # local | google
+    drive_local_root: str = "var/drive"
+    # Folder layout under the root; fields: department, course_code, course_title,
+    # academic_year, semester, section. TODO(VIIT) #8: VIIT's folder structure.
+    drive_folder_layout: str = (
+        "{department}/{course_code} \u2013 {course_title}/{academic_year}/Section {section}"
+    )
+    google_service_account_file: str = ""  # path to the service account JSON key
+    google_drive_shared_drive_id: str = ""
+    google_drive_root_folder_id: str = ""  # folder inside the Shared Drive (default: its root)
+
+    # Alerts: email with links only, never document text. Local: Supabase's mail catcher.
+    # TODO(VIIT) #11: production email provider.
+    smtp_host: str = ""
+    smtp_port: int = 25
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = False
+    alert_email_from: str = ""
+    app_public_url: str = "http://localhost:8080"  # links in alerts point here
+
     sentry_dsn: str = ""
 
     def llm_task(self, task: str) -> LlmTaskConfig:
@@ -155,6 +183,25 @@ def load_settings() -> Settings:
         job_timeout_s=int(_env("JOB_TIMEOUT_S", "600")),
         stalled_after_s=int(_env("STALLED_AFTER_S", "660")),
         gotenberg_url=_env("GOTENBERG_URL", "http://gotenberg:3000"),
+        gotenberg_username=_env("GOTENBERG_USERNAME"),
+        gotenberg_password=_env("GOTENBERG_PASSWORD"),
+        gotenberg_timeout_s=float(_env("GOTENBERG_TIMEOUT_S", "120")),
+        drive_backend=_env("DRIVE_BACKEND", "local"),
+        drive_local_root=_env("DRIVE_LOCAL_ROOT", "var/drive"),
+        drive_folder_layout=_env(
+            "DRIVE_FOLDER_LAYOUT",
+            "{department}/{course_code} \u2013 {course_title}/{academic_year}/Section {section}",
+        ),
+        google_service_account_file=_env("GOOGLE_SERVICE_ACCOUNT_FILE"),
+        google_drive_shared_drive_id=_env("GOOGLE_DRIVE_SHARED_DRIVE_ID"),
+        google_drive_root_folder_id=_env("GOOGLE_DRIVE_ROOT_FOLDER_ID"),
+        smtp_host=_env("SMTP_HOST"),
+        smtp_port=int(_env("SMTP_PORT", "25")),
+        smtp_username=_env("SMTP_USERNAME"),
+        smtp_password=_env("SMTP_PASSWORD"),
+        smtp_starttls=_env("SMTP_STARTTLS", "false").lower() in ("1", "true", "yes"),
+        alert_email_from=_env("ALERT_EMAIL_FROM"),
+        app_public_url=_env("APP_PUBLIC_URL", "http://localhost:8080"),
         sentry_dsn=_env("SENTRY_DSN"),
     )
 

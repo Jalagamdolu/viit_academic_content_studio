@@ -172,8 +172,7 @@ insert into app.lesson_plans (id, offering_id, syllabus_version_id, version, sta
 insert into app.lesson_sessions (lesson_plan_id, session_no, planned_date, period, title) values
   ('1e000000-0000-4000-8000-000000000002', 1, '2027-01-05', 2, 'Synthetic session B1');
 
-insert into app.templates (id, name, version, storage_path, active) values
-  ('7e000000-0000-4000-8000-000000000001', 'lesson_plan', 'v1', 'templates/lesson_plan/v1/placeholder.docx', true);
+-- Template 7e..01 (lesson_plan v1 placeholder) comes from migration 20261201000300.
 
 insert into app.output_versions (offering_id, entity_type, entity_id, version, template_id, docx_path, pdf_path) values
   ('e0000000-0000-4000-8000-000000000002', 'lesson_plan', '1e000000-0000-4000-8000-000000000002', 1,

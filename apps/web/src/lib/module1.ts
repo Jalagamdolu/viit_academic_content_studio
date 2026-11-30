@@ -75,6 +75,7 @@ export type LessonPlan = {
   can_edit: boolean
   can_submit: boolean
   can_review: boolean
+  can_release: boolean
 }
 
 export type Readiness = {

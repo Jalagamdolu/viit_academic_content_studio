@@ -32,6 +32,9 @@ and a pgTAP assertion.
 | lesson_plans, lesson_sessions | read + write own (draft / changes requested); never status | **read** own department | read approved/released | – | read; write drafts only | – |
 | offering_timetable_slots | read own | read + write in own department | read | read + write | read | – |
 | co_po_matrices (+ co_po_mappings) | read + write own while draft; confirm | **read** own department | read confirmed | – | read; AI suggestions into a draft only | – |
+| course_files | create; refresh refs + checklist while draft / changes requested; never status | **read** own department | read approved/released | – | read | – |
+| templates (versions) | read | read | read | upload (insert), activate; no delete, lint result fixed | read | – |
+| output_versions | read own offerings | read own department | read approved/released | – | insert; update Drive columns only | – |
 | lesson_sessions | edit **content columns only** (objective, method, activity, COs, references); never dates/topics; no insert/delete | read | read approved/released | – | create from the allocation | – |
 | ops.checkpoint* (LangGraph) | – | – | – | – | full | – |
 | output_versions | read own | read own department | read approved/released | – | read; insert | – |
@@ -73,3 +76,9 @@ database access (see ADR 0007).
 | `PUT /lesson-plans/{id}/sessions` (content only) | draft / changes requested | – | – | – |
 | `POST /lesson-plans/{id}/submit` | yes (rules must pass) | – | – | – |
 | `POST /lesson-plans/{id}/approve`, `.../request-changes` | – | yes, never own work | – | – |
+| `POST /lesson-plans/{id}/release` (queues Drive delivery + alert) | – | yes, approved only, never own work | – | – |
+| `GET /outputs?entity_type=&entity_id=`, `GET /outputs/{id}/download` (signed URL, audit-logged) | own | department | approved/released only | – |
+| `GET /offerings/{id}/course-file`, `GET /course-files/{id}` | yes | read | approved/released only | – |
+| `POST /offerings/{id}/course-files`, `POST /course-files/{id}/refresh`, `.../submit` | yes (submit: every required section done) | – | – | – |
+| `POST /course-files/{id}/approve`, `.../request-changes`, `.../release` | – | yes, never own work | – | – |
+| `GET /templates`, `POST /templates/{type}/versions`, `POST /templates/{id}/activate` | – | – | – | yes (activate: lint must pass) |

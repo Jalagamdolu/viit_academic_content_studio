@@ -141,9 +141,10 @@ REQUIRE_DB=1 uv run pytest               # include DB-backed API tests (fail if 
 ```
 
 ## Current phase
-Phases 1-4 are done: skeleton; database, roles, sign-in and access control; syllabus upload ->
+Phases 1-5 are done: skeleton; database, roles, sign-in and access control; syllabus upload ->
 Gemini extraction -> faculty confirm; Module 1 core (CO-PO matrix, session allocation,
-LangGraph lesson plan workflow, HoD approval). Do not start further
+LangGraph lesson plan workflow, HoD approval); rendering (docxtpl + Gotenberg), course files,
+Drive delivery on release (docs/documents.md). Do not start further
 feature work without the project lead's go-ahead.
 
 **The AI feature pattern (follow it for every module):** API authorises + stores the input

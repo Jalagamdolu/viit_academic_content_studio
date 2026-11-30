@@ -34,3 +34,6 @@ Thumbs.db
 # Never commit real question papers or generated documents
 *.paper.pdf
 out/
+
+# Local Drive stand-in (DRIVE_BACKEND=local)
+var/
