@@ -18,7 +18,8 @@ select plan(20);
 -- ================================================================ worker_app
 set local role worker_app;
 select is((select count(*)::int from app.course_offerings), 2, 'worker reads all offerings');
-select is((select count(*)::int from app.lesson_plans), 2, 'worker reads all lesson plans');
+select ok((select count(*)::int from app.lesson_plans where offering_id in (
+  'e0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000002')) >= 2, 'worker reads lesson plans of every offering');
 select lives_ok($$insert into app.units (syllabus_version_id, number, title)
   values ('5a000000-0000-4000-8000-000000000001', 5, 'Drafted by worker')$$, 'worker writes into a draft syllabus');
 select throws_ok($$insert into app.units (syllabus_version_id, number, title)

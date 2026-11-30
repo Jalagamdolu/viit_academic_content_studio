@@ -14,10 +14,14 @@ from psycopg.types.json import Jsonb
 from viit_core.access import Action, Kind, Principal, Resource, Role, RoleGrant, is_allowed
 from viit_core.db import Conn
 from viit_core.logging import bind_correlation_id, get_logger
+from viit_llm.errors import LLM_QUOTA_EXHAUSTED
 
 from viit_worker.deps import WorkerDeps
 
 log = get_logger("viit_worker.jobs")
+
+# Failures that park the job as needs_attention instead of retrying or failing it.
+PARK_CODES = frozenset({LLM_QUOTA_EXHAUSTED})
 
 
 class JobFailedError(RuntimeError):
@@ -161,6 +165,12 @@ async def run_job(
         await set_status(deps, execution_id, graph, outcome.status, result=outcome.result)
         return outcome.status
 
+    if error in PARK_CODES:
+        # Quota guard: no retries against an empty quota. The checkpoint is kept, so the
+        # same run can be resumed later (requeue its Procrastinate job) without redoing work.
+        log.warning("job.parked", execution_id=str(execution_id), error_code=error)
+        await set_status(deps, execution_id, graph, "needs_attention", error_code=error)
+        return "needs_attention"
     if transient and not final_attempt:
         log.warning(
             "job.retrying",

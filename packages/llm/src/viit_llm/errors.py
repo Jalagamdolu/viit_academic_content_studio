@@ -5,9 +5,9 @@ from __future__ import annotations
 LLM_INVALID_JSON = "LLM_INVALID_JSON"  # output failed schema validation twice
 LLM_BUDGET_EXCEEDED = "LLM_BUDGET_EXCEEDED"  # per-run token budget used up
 LLM_UNAVAILABLE = "LLM_UNAVAILABLE"  # 429/5xx/timeouts after all retries
-LLM_QUOTA_EXHAUSTED = (
-    "LLM_QUOTA_EXHAUSTED"  # 429 with a retry hint of minutes/hours (quota used up)
-)
+# Daily quota used up (429 with a per-day QuotaFailure): no fallback, no retry; the job is
+# parked as needs_attention until someone resumes it after the quota resets.
+LLM_QUOTA_EXHAUSTED = "LLM_QUOTA_EXHAUSTED"
 LLM_REQUEST_REJECTED = "LLM_REQUEST_REJECTED"  # 4xx other than 429 (bad request, auth, safety)
 LLM_NOT_CONFIGURED = "LLM_NOT_CONFIGURED"  # no API key / model
 
@@ -28,6 +28,15 @@ class TransientTransportError(RuntimeError):
         super().__init__(f"transient error {status}")
         self.status = status
         self.retry_after_s = retry_after_s
+
+
+class DailyQuotaError(RuntimeError):
+    """429 because a per-day quota is used up. Retrying or falling back only burns requests."""
+
+    def __init__(self, status: int | None, quota_id: str = "") -> None:
+        super().__init__(f"daily quota exhausted {quota_id}".strip())
+        self.status = status
+        self.quota_id = quota_id
 
 
 class PermanentTransportError(RuntimeError):

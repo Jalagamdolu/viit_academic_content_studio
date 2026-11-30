@@ -8,6 +8,8 @@ What it guarantees
   honouring the server's retry hint, at most `max_attempts` (4) attempts per model.
 - Fallback: on 503 (overloaded) the primary gets 2 quick retries, then the call
   switches to the task's fallback model. ops.llm_calls records which model answered.
+- Quota guard: a daily-quota 429 is neither retried nor sent to the fallback; it raises
+  LLM_QUOTA_EXHAUSTED at once and the job is parked as needs_attention.
 - Thinking: a per-task `thinking_level`, mapped to what each model supports.
 - Per-run token budget: checked before every call against ops.llm_calls for the workflow;
   exceeding it raises LLM_BUDGET_EXCEEDED.
@@ -40,6 +42,7 @@ from viit_llm.errors import (
     LLM_QUOTA_EXHAUSTED,
     LLM_REQUEST_REJECTED,
     LLM_UNAVAILABLE,
+    DailyQuotaError,
     LlmError,
     PermanentTransportError,
     TransientTransportError,
@@ -296,33 +299,16 @@ class LlmClient:
                 if not busy and on_event is not None:
                     await on_event("llm_busy")
                 busy = True
-                # A 429 whose retry hint is longer than we would ever wait is a used-up quota
-                # (e.g. a daily limit): waiting is pointless, so fall back now or fail fast.
-                quota_exhausted = exc.status == 429 and (exc.retry_after_s or 0) > RETRY_HINT_CAP_S
                 can_fall_back = bool(
-                    (exc.status == 503 or quota_exhausted)
+                    exc.status == 503
                     and fallback_model
                     and current == model
                     and fallback_model != model
                 )
-                if can_fall_back and (quota_exhausted or attempts_on_current > QUICK_RETRIES):
-                    log.warning(
-                        "llm.fallback",
-                        from_model=current,
-                        to_model=fallback_model,
-                        reason="quota" if quota_exhausted else "overloaded",
-                        **ctx,
-                    )
+                if can_fall_back and attempts_on_current > QUICK_RETRIES:
+                    log.warning("llm.fallback", from_model=current, to_model=fallback_model, **ctx)
                     current, attempts_on_current = str(fallback_model), 0
                     continue
-                if quota_exhausted:
-                    await self._store.record(
-                        record(current, error_code=LLM_QUOTA_EXHAUSTED, retry_count=retries - 1)
-                    )
-                    log.warning("llm.quota_exhausted", answered_by=current, **ctx)
-                    raise LlmError(
-                        LLM_QUOTA_EXHAUSTED, f"retry after {exc.retry_after_s:.0f}s", transient=True
-                    ) from None
                 if not can_fall_back and attempts_on_current >= self._max_attempts:
                     await self._store.record(
                         record(current, error_code=LLM_UNAVAILABLE, retry_count=retries - 1)
@@ -345,6 +331,14 @@ class LlmClient:
                     **ctx,
                 )
                 await self._sleep(delay)
+            except DailyQuotaError as exc:
+                # Quota guard: a used-up daily quota is not retried and does not fall back
+                # (both would only burn requests); the caller parks the job.
+                await self._store.record(
+                    record(current, error_code=LLM_QUOTA_EXHAUSTED, retry_count=retries)
+                )
+                log.warning("llm.quota_exhausted", quota=exc.quota_id, model_tried=current, **ctx)
+                raise LlmError(LLM_QUOTA_EXHAUSTED, exc.quota_id, transient=False) from None
             except PermanentTransportError as exc:
                 await self._store.record(
                     record(current, error_code=LLM_REQUEST_REJECTED, retry_count=retries)

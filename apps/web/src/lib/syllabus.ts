@@ -100,6 +100,7 @@ export const JOB_LABELS: Record<JobStatus, string> = {
 export const ERROR_LABELS: Record<string, string> = {
   LLM_INVALID_JSON: 'The AI could not produce a usable result. Try uploading again.',
   LLM_UNAVAILABLE: 'The AI service is busy. Try again in a few minutes.',
+  LLM_QUOTA_EXHAUSTED: 'The AI service has used up its daily quota. This job is paused and can be resumed after the quota resets.',
   LLM_BUDGET_EXCEEDED: 'This document used up its processing budget.',
   LLM_NOT_CONFIGURED: 'AI extraction is not configured on the server.',
   LLM_REQUEST_REJECTED: 'The AI service refused this document.',

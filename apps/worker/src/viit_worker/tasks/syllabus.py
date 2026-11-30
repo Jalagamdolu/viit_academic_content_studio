@@ -22,6 +22,7 @@ from psycopg.types.json import Jsonb
 from viit_core.logging import bind_correlation_id, get_logger
 
 from viit_worker.deps import WorkerDeps, get_deps
+from viit_worker.jobs import PARK_CODES
 from viit_worker.workflows.syllabus_extraction import JobFailedError, run_syllabus_extraction
 
 log = get_logger("viit_worker.tasks")
@@ -103,6 +104,10 @@ async def process_syllabus_extract(
         await _set_status(deps, execution_id, outcome.status, result=result)
         return outcome.status
 
+    if error in PARK_CODES:
+        log.warning("job.parked", execution_id=str(execution_id), error_code=error)
+        await _set_status(deps, execution_id, "needs_attention", error_code=error)
+        return "needs_attention"
     if transient and not final_attempt:
         log.warning(
             "job.retrying",

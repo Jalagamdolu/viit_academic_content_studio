@@ -40,6 +40,12 @@ For syllabus extraction, set `GEMINI_API_KEY` in `.env` (synthetic syllabi only 
 approves real documents; see [docs/llm.md](docs/llm.md) for models and prices). Without a key
 the job fails with `LLM_NOT_CONFIGURED`; all tests use a fake Gemini client and need no key.
 
+> **Use a paid-tier Gemini key for development.** The free tier allows about 20 requests per
+> model per day, which is only enough for a couple of test runs (one lesson plan alone is about
+> 5 calls). When a daily quota runs out, the job is parked as `needs_attention` with
+> `LLM_QUOTA_EXHAUSTED` (no retries, no fallback) and can be resumed after the reset
+> ([docs/llm.md](docs/llm.md#quota-guard)).
+
 ### Test users (local only)
 `supabase/seed.sql` creates synthetic users that sign in with email + password. The shared
 local password is in that file. Google sign-in is for production only (TODO(VIIT) #6).

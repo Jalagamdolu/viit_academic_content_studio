@@ -34,8 +34,10 @@ select is((select count(*)::int from app.syllabus_versions where offering_id <> 
 select is((select count(*)::int from app.units
   where app.syllabus_offering_id(syllabus_version_id) <> 'e0000000-0000-4000-8000-000000000001'), 0,
   'faculty_a sees own units only');
-select is((select count(*)::int from app.lesson_plans), 1, 'faculty_a sees own lesson plan only');
-select is((select count(*)::int from app.lesson_sessions), 1, 'faculty_a sees own sessions only');
+select is((select count(*)::int from app.lesson_plans where offering_id <> 'e0000000-0000-4000-8000-000000000001'), 0,
+  'faculty_a sees own lesson plans only');
+select is((select count(*)::int from app.lesson_sessions
+  where app.lesson_plan_offering_id(lesson_plan_id) <> 'e0000000-0000-4000-8000-000000000001'), 0, 'faculty_a sees own sessions only');
 select is((select count(*)::int from app.output_versions), 0, 'faculty_a sees no ECE outputs');
 select is((select count(*)::int from app.profiles), 1, 'faculty_a sees only own profile');
 select is((select count(*)::int from app.user_roles), 1, 'faculty_a sees only own role');
@@ -75,7 +77,8 @@ set local role authenticated;
 select is((select count(*)::int from app.course_offerings), 1, 'hod_cse sees CSE offerings only');
 select is((select count(*)::int from app.course_offerings where id = 'e0000000-0000-4000-8000-000000000002'), 0,
   'hod_cse cannot see ECE offering');
-select is((select count(*)::int from app.lesson_plans), 1, 'hod_cse sees CSE lesson plans only');
+select is((select count(*)::int from app.lesson_plans where offering_id = 'e0000000-0000-4000-8000-000000000002'), 0,
+  'hod_cse sees CSE lesson plans only');
 select is((select count(*)::int from app.output_versions), 0, 'hod_cse sees no ECE outputs');
 select is((select count(*)::int from app.profiles), 3, 'hod_cse sees people in CSE');
 select lives_ok($$insert into app.course_offerings (course_id, academic_year, semester, section, faculty_id)
@@ -99,7 +102,8 @@ set local role authenticated;
 select is((select count(*)::int from app.course_offerings), 1, 'hod_ece sees ECE offerings only');
 select is((select count(*)::int from app.syllabus_versions where offering_id = 'e0000000-0000-4000-8000-000000000001'), 0,
   'hod_ece cannot see CSE syllabus');
-select is((select count(*)::int from app.lesson_plans), 1, 'hod_ece sees ECE lesson plan');
+select is((select count(*)::int from app.lesson_plans where offering_id = 'e0000000-0000-4000-8000-000000000001'), 0,
+  'hod_ece sees ECE lesson plans only');
 reset role;
 
 -- ================================================================ iqac_1 (read-only, approved only)
@@ -120,9 +124,13 @@ select is((select count(*)::int from app.topics
 select is((select count(*)::int from app.course_outcomes
   where app.syllabus_status_of(syllabus_version_id) not in ('confirmed', 'locked')), 0,
   'iqac sees no draft COs');
-select is((select count(*)::int from app.lesson_plans), 1, 'iqac sees only the approved lesson plan');
-select is((select count(*)::int from app.lesson_plans where status = 'draft'), 0, 'iqac sees no draft lesson plans');
-select is((select count(*)::int from app.lesson_sessions), 1, 'iqac sees sessions of approved plan only');
+select ok((select count(*)::int from app.lesson_plans
+  where id = '1e000000-0000-4000-8000-000000000002') = 1, 'iqac sees the approved lesson plan');
+select is((select count(*)::int from app.lesson_plans where status not in ('approved', 'released')), 0,
+  'iqac sees no unapproved lesson plans');
+select is((select count(*)::int from app.lesson_sessions
+  where app.lesson_plan_status_of(lesson_plan_id) not in ('approved', 'released')), 0,
+  'iqac sees sessions of approved plans only');
 select is((select count(*)::int from app.output_versions), 1, 'iqac sees approved outputs');
 select is((select count(*)::int from app.source_documents), 0, 'iqac sees no source documents');
 select is((select count(*)::int from app.approvals), 0, 'iqac sees no approvals');

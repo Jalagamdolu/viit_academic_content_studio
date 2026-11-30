@@ -13,7 +13,7 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel
 
-from viit_llm.errors import PermanentTransportError, TransientTransportError
+from viit_llm.errors import DailyQuotaError, PermanentTransportError, TransientTransportError
 
 
 @dataclass(frozen=True)
@@ -60,6 +60,20 @@ def retry_after_from_details(details: Any) -> float | None:
             match = _RETRY_DELAY.match(str(item.get("retryDelay", "")))
             if match:
                 return float(match.group(1))
+    return None
+
+
+def daily_quota_id(details: Any) -> str | None:
+    """The quota id if a 429 body says a per-day quota is used up (google.rpc.QuotaFailure)."""
+    if not isinstance(details, dict):
+        return None
+    error = details.get("error", details)
+    for item in error.get("details", []) if isinstance(error, dict) else []:
+        if isinstance(item, dict) and str(item.get("@type", "")).endswith("QuotaFailure"):
+            for violation in item.get("violations", []):
+                quota_id = str(violation.get("quotaId", "")) + str(violation.get("quotaMetric", ""))
+                if "perday" in quota_id.lower():
+                    return str(violation.get("quotaId", "PerDay"))
     return None
 
 
@@ -112,6 +126,9 @@ class GoogleGenAITransport:
             )
         except errors.APIError as exc:
             status = int(exc.code) if exc.code else None
+            quota = daily_quota_id(exc.details) if status == 429 else None
+            if quota:
+                raise DailyQuotaError(status, quota) from None
             if status == 429 or (status is not None and status >= 500):
                 raise TransientTransportError(
                     status, retry_after_from_details(exc.details)

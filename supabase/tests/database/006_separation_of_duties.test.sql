@@ -65,24 +65,24 @@ select ok((select 'a0000000-0000-4000-8000-000000000001'::uuid = any (edited_by)
   where id = '5a000000-0000-4000-8000-000000000001'), 'syllabus.edited_by includes faculty_a after a topic edit');
 
 -- ================================================================ an editor cannot approve
--- Plan v2 for offering A; hod_cse is recorded as an editor (e.g. edited before the rule change).
+-- Plan v900 (a version generated plans will not reach) for offering A; hod_cse is recorded as an editor (e.g. edited before the rule change).
 select set_config('request.jwt.claims', '', true);  -- setup runs as the migration owner, no user
 insert into app.lesson_plans (id, offering_id, syllabus_version_id, version, created_by, edited_by)
 values ('1e000000-0000-4000-8000-0000000000a2', 'e0000000-0000-4000-8000-000000000001',
-        '5a000000-0000-4000-8000-000000000001', 2, 'a0000000-0000-4000-8000-000000000001',
+        '5a000000-0000-4000-8000-000000000001', 900, 'a0000000-0000-4000-8000-000000000001',
         array['a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000003']::uuid[]);
 
 select set_config('request.jwt.claims', :'faculty_a', true);
 set local role authenticated;
 select lives_ok($$insert into app.approvals (offering_id, entity_type, entity_id, entity_version, from_state, to_state, actor_id)
-  values ('e0000000-0000-4000-8000-000000000001', 'lesson_plan', '1e000000-0000-4000-8000-0000000000a2', 2,
+  values ('e0000000-0000-4000-8000-000000000001', 'lesson_plan', '1e000000-0000-4000-8000-0000000000a2', 900,
           'draft', 'submitted', 'a0000000-0000-4000-8000-000000000001')$$, 'faculty_a submits plan v2');
 reset role;
 
 select set_config('request.jwt.claims', :'hod_cse', true);
 set local role authenticated;
 select throws_ok($$insert into app.approvals (offering_id, entity_type, entity_id, entity_version, from_state, to_state, actor_id)
-  values ('e0000000-0000-4000-8000-000000000001', 'lesson_plan', '1e000000-0000-4000-8000-0000000000a2', 2,
+  values ('e0000000-0000-4000-8000-000000000001', 'lesson_plan', '1e000000-0000-4000-8000-0000000000a2', 900,
           'submitted', 'approved', 'a0000000-0000-4000-8000-000000000003')$$, '42501',
   'an editor of this version cannot approve it', 'HoD who edited the version cannot approve it');
 reset role;

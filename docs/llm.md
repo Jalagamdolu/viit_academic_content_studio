@@ -54,12 +54,28 @@ retries, then switches that call to the fallback. 429s and other 5xx do not trig
 `ops.llm_calls.model` is the model that answered; `requested_model` is the task's primary.
 While retrying, the job shows `status_detail = 'llm_busy'` ("AI service busy, retrying" in the UI).
 
-**Quota exhaustion:** a 429 whose retry hint is longer than 60 s (e.g. a daily free-tier limit)
-switches to the fallback immediately; with no fallback the call fails fast with
-`LLM_QUOTA_EXHAUSTED` (transient) instead of waiting hours. `LLM_MAX_CONCURRENCY` (default 2)
-caps Gemini requests in flight per worker process, so fan-out workflows do not burst the RPM limit.
-Production must use the **paid** key (rule 7): the free tier allows only ~20 requests per
-model per day and has different data-use terms.
+## Quota guard
+A **daily-quota** error (HTTP 429 whose body carries a `google.rpc.QuotaFailure` with a per-day
+quota id, e.g. `GenerateRequestsPerDayPerProjectPerModel-FreeTier`) is not a 503 and is treated
+differently from every other failure:
+- no retry and **no fallback**: both would only burn requests against an empty quota;
+- one `ops.llm_calls` row with `error_code = LLM_QUOTA_EXHAUSTED`;
+- the job is **parked** as `needs_attention` with `error_code = LLM_QUOTA_EXHAUSTED`, without
+  using up its Procrastinate retries.
+
+The run keeps its LangGraph checkpoint and its valid `llm_calls`, so once the quota resets
+(midnight Pacific for Gemini) requeueing the same Procrastinate job resumes it: finished units
+are not called again. TODO: a "resume" action in the UI/API; today an operator requeues the job.
+
+Ordinary 429s (per-minute rate limits) are still retried with backoff and the server's retry
+hint; 503 (overloaded) still falls back as described above. `LLM_MAX_CONCURRENCY` (default 2)
+caps Gemini requests in flight per worker process, so fan-out workflows do not burst the
+per-minute limit.
+
+**Development needs a paid-tier key.** The free tier allows about 20 requests per model per day:
+enough for a couple of test runs, not for development (one lesson plan is ~5 calls, plus
+extraction and CO–PO). Production must use the paid key (rule 7); the free tier also has
+different data-use terms.
 
 ## Thinking level
 Gemini 3.x Flash uses `thinking_level` (https://ai.google.dev/gemini-api/docs/thinking):

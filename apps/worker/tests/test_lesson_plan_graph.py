@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from viit_core.config import Settings
 from viit_core.db import create_pool
 from viit_core.storage import InMemoryStorage
+from viit_llm.errors import DailyQuotaError
 from viit_llm.llm import LlmClient
 from viit_llm.store import PostgresCallStore
 from viit_llm.transport import FilePart, TransportResult, Usage
@@ -168,6 +169,8 @@ class PlanFake:
         self.prompts.setdefault(unit, []).append(prompt)
         plan = self.behaviour.get(unit, [])
         mode = plan.pop(0) if plan else "good"
+        if mode == "quota":
+            raise DailyQuotaError(429, "GenerateRequestsPerDayPerProjectPerModel-FreeTier")
         if mode == "kill":
             await asyncio.sleep(0.5)  # let the other units finish and checkpoint first
             raise WorkerKilled
@@ -419,3 +422,23 @@ def test_co_po_suggestion_saves_ai_draft(db: None) -> None:
     assert query(
         "select llm_call_id is not null from app.co_po_matrices where id = %s", ids["matrix_id"]
     ) == [(True,)]
+
+
+def test_daily_quota_parks_the_job_and_the_same_run_resumes_later(
+    plan_job: tuple[dict[str, str], str],
+) -> None:
+    ids, ex = plan_job
+    first = PlanFake(behaviour={3: ["quota"]})
+    assert run_plan(first, ids, ex) == "needs_attention"  # parked: no retry, no fallback
+    job = execution(ex)
+    assert (job["status"], job["error"]) == ("needs_attention", "LLM_QUOTA_EXHAUSTED")
+    assert [c for c in first.calls if c[0] == 3] == [
+        (3, False)
+    ]  # one request for unit 3, no retries
+    assert query("select count(*) from app.lesson_plans where workflow_execution_id = %s", ex) == [
+        (0,)
+    ]
+
+    later = PlanFake()  # quota reset; the parked run is requeued
+    assert run_plan(later, ids, ex, attempts=1) == "done"
+    assert later.calls == [(3, False)]  # units 1-2 come from the checkpoint

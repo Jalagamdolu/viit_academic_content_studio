@@ -10,12 +10,17 @@ from uuid import uuid4
 
 import pytest
 from pydantic import BaseModel
-from viit_llm.errors import LLM_UNAVAILABLE, LlmError, TransientTransportError
+from viit_llm.errors import (
+    LLM_UNAVAILABLE,
+    DailyQuotaError,
+    LlmError,
+    TransientTransportError,
+)
 from viit_llm.llm import LlmClient
 from viit_llm.models import resolve_thinking_level
 from viit_llm.prompts import SYLLABUS_EXTRACTION_V1
 from viit_llm.store import InMemoryCallStore
-from viit_llm.transport import FakeTransport, Usage
+from viit_llm.transport import FakeTransport, Usage, daily_quota_id
 
 OVERLOADED = TransientTransportError(503)
 
@@ -144,22 +149,53 @@ def test_unknown_thinking_level_is_an_error() -> None:
         resolve_thinking_level("gemini-3.8-flash", "extreme")
 
 
-def test_used_up_quota_falls_back_immediately() -> None:
-    quota = TransientTransportError(429, retry_after_s=8339)  # e.g. a daily free-tier limit
-    client, transport, store, events = client_with([quota, {"ok": True}])
-    run(client, events)
-    assert [c["model"] for c in transport.calls] == ["gemini-3.8-flash", "gemini-3.6-flash"]
-    assert store.rows[0].model == "gemini-3.6-flash"
-
-
-def test_used_up_quota_without_fallback_fails_fast_without_waiting() -> None:
-    quota = TransientTransportError(429, retry_after_s=8339)
-    client, transport, store, events = client_with([quota])
+def test_daily_quota_is_not_retried_and_does_not_fall_back() -> None:
+    client, transport, store, events = client_with([DailyQuotaError(429, "PerDay-FreeTier")])
     with pytest.raises(LlmError) as exc:
-        run(client, events, fallback=None)
-    assert exc.value.code == "LLM_QUOTA_EXHAUSTED" and exc.value.transient
-    assert len(transport.calls) == 1
+        run(client, events)
+    assert exc.value.code == "LLM_QUOTA_EXHAUSTED" and not exc.value.transient
+    assert [c["model"] for c in transport.calls] == ["gemini-3.8-flash"]  # one request, no fallback
     assert store.rows[-1].error_code == "LLM_QUOTA_EXHAUSTED"
+
+
+def test_ordinary_rate_limit_is_still_retried() -> None:
+    limited = TransientTransportError(429, retry_after_s=8339)  # long hint but not a daily quota
+    client, transport, _, events = client_with([limited, {"ok": True}])
+    run(client, events)
+    assert [c["model"] for c in transport.calls] == ["gemini-3.8-flash"] * 2
+
+
+def test_daily_quota_is_recognised_in_the_error_body() -> None:
+    body = {
+        "error": {
+            "code": 429,
+            "details": [
+                {
+                    "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                    "violations": [
+                        {
+                            "quotaMetric": "generate_content_free_tier_requests",
+                            "quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+                        }
+                    ],
+                },
+                {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "8339s"},
+            ],
+        }
+    }
+    assert daily_quota_id(body) == "GenerateRequestsPerDayPerProjectPerModel-FreeTier"
+    per_minute = {
+        "error": {
+            "details": [
+                {
+                    "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                    "violations": [{"quotaId": "GenerateRequestsPerMinutePerProject"}],
+                }
+            ]
+        }
+    }
+    assert daily_quota_id(per_minute) is None
+    assert daily_quota_id("nope") is None
 
 
 def test_concurrency_is_capped() -> None:

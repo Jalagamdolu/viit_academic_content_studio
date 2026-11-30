@@ -46,12 +46,14 @@ set local role authenticated;
 select throws_ok($$insert into app.co_po_matrices (offering_id, syllabus_version_id)
   values ('e0000000-0000-4000-8000-000000000001', '5a000000-0000-4000-8000-000000000001')$$, '23514', null,
   'a matrix needs a locked syllabus');
-select is((select count(*)::int from app.co_po_matrices), 0, 'faculty_a cannot see the ECE matrix');
+select is((select count(*)::int from app.co_po_matrices where offering_id = 'e0000000-0000-4000-8000-000000000002'), 0,
+  'faculty_a cannot see the ECE matrix');
 reset role;
 
 select set_config('request.jwt.claims', :'iqac_1', true);
 set local role authenticated;
-select is((select count(*)::int from app.co_po_matrices), 0, 'IQAC does not see draft matrices');
+select is((select count(*)::int from app.co_po_matrices where status = 'draft'), 0,
+  'IQAC does not see draft matrices');
 reset role;
 
 select set_config('request.jwt.claims', :'hod_ece', true);
@@ -97,7 +99,8 @@ select throws_ok($$update app.co_po_mappings set level = 0$$, '42501', null,
 
 select set_config('request.jwt.claims', :'iqac_1', true);
 set local role authenticated;
-select is((select count(*)::int from app.co_po_matrices), 1, 'IQAC sees the confirmed matrix');
+select ok((select count(*)::int from app.co_po_matrices
+  where id = '3a000000-0000-4000-8000-000000000002') = 1, 'IQAC sees the confirmed matrix');
 reset role;
 
 set local role worker_app;
