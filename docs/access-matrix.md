@@ -31,6 +31,8 @@ and a pgTAP assertion.
 | CO–PO mappings | read + write own (draft/confirmed) | **read** own department | read confirmed/locked | – | read; write AI suggestions only | – |
 | lesson_plans, lesson_sessions | read + write own (draft / changes requested); never status | **read** own department | read approved/released | – | read; write drafts only | – |
 | offering_timetable_slots | read own | read + write in own department | read | read + write | read | – |
+| resource_lists, resource_items (Module 4) | read own (writes via the API in commit 3) | **read** own department | – | – | read; insert; update link/metadata/ranking columns, never `confirmed_title`/`removed` | – |
+| resource_catalogue | read | read | read | read + write (link status: worker only) | read; update link columns | – |
 | co_po_matrices (+ co_po_mappings) | read + write own while draft; confirm | **read** own department | read confirmed | – | read; AI suggestions into a draft only | – |
 | course_files | create; refresh refs + checklist while draft / changes requested; never status | **read** own department | read approved/released | – | read | – |
 | templates (versions) | read | read | read | upload (insert), activate; no delete, lint result fixed | read | – |

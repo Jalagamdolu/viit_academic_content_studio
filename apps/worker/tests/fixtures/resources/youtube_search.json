@@ -1,0 +1,10 @@
+{"_note": "HAND-MADE in the documented search.list shape (synthetic ids); replace with a recorded response once the live test runs",
+ "kind": "youtube#searchListResponse",
+ "items": [
+  {"kind": "youtube#searchResult", "id": {"kind": "youtube#video", "videoId": "SYNTHvid001"},
+   "snippet": {"title": "AVL Trees &amp; rotations explained", "channelTitle": "Synthetic Channel"}},
+  {"kind": "youtube#searchResult", "id": {"kind": "youtube#video", "videoId": "SYNTHvid002"},
+   "snippet": {"title": "Private video", "channelTitle": "Someone"}},
+  {"kind": "youtube#searchResult", "id": {"kind": "youtube#channel", "channelId": "UCsynth"},
+   "snippet": {"title": "A channel, not a video"}}
+ ]}

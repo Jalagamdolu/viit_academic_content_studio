@@ -1,0 +1,72 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/ZofpdesdXLMaELl9IwO542MoMhY</id>
+  <title>arXiv Query: search_query=all:"AVL tree"&amp;id_list=&amp;start=0&amp;max_results=3</title>
+  <updated>2026-11-30T11:54:24Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=all:%22AVL+tree%22&amp;start=0&amp;max_results=3&amp;id_list=" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>3</opensearch:itemsPerPage>
+  <opensearch:totalResults>28</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/1506.03528v1</id>
+    <title>Amortized Rotation Cost in AVL Trees</title>
+    <updated>2015-06-11T01:50:18Z</updated>
+    <link href="https://arxiv.org/abs/1506.03528v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/1506.03528v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>An AVL tree is the original type of balanced binary search tree. An insertion in an $n$-node AVL tree takes at most two rotations, but a deletion in an $n$-node AVL tree can take $Θ(\log n)$. A natural question is whether deletions can take many rotations not only in the worst case but in the amortized case as well. A sequence of $n$ successive deletions in an $n$-node tree takes $O(n)$ rotations, but what happens when insertions are intermixed with deletions? Heaupler, Sen, and Tarjan conjectured that alternating insertions and deletions in an $n$-node AVL tree can cause each deletion to do $Ω(\log n)$ rotations, but they provided no construction to justify their claim. We provide such a construction: we show that, for infinitely many $n$, there is a set $E$ of {\it expensive} $n$-node AVL trees with the property that, given any tree in $E$, deleting a certain leaf and then reinserting it produces a tree in $E$, with the deletion having done $Θ(\log n)$ rotations. One can do an arbitrary number of such expensive deletion-insertion pairs. The difficulty in obtaining such a construction is that in general the tree produced by an expensive deletion-insertion pair is not the original tree. Indeed, if the trees in $E$ have even height $k$, $2^{k/2}$ deletion-insertion pairs are required to reproduce the original tree.</summary>
+    <category term="cs.DS" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2015-06-11T01:50:18Z</published>
+    <arxiv:primary_category term="cs.DS"/>
+    <author>
+      <name>Mahdi Amani</name>
+    </author>
+    <author>
+      <name>Kevin A. Lai</name>
+    </author>
+    <author>
+      <name>Robert E. Tarjan</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2010.04752v1</id>
+    <title>A Tale of Two Trees: New Analysis for AVL Tree and Binary Heap</title>
+    <updated>2020-10-09T18:20:14Z</updated>
+    <link href="https://arxiv.org/abs/2010.04752v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2010.04752v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>In this paper, we provide new insights and analysis for the two elementary tree-based data structures - the AVL tree and binary heap. We presented two simple properties that gives a more direct way of relating the size of an AVL tree and the Fibonacci recurrence to establish the AVL tree's logarithmic height. We then give a potential function-based analysis of the bottom-up heap construction to get a simpler and tight bound for its worst-case running-time.</summary>
+    <category term="cs.DS" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2020-10-09T18:20:14Z</published>
+    <arxiv:comment>4 pages</arxiv:comment>
+    <arxiv:primary_category term="cs.DS"/>
+    <author>
+      <name>Russel L. Villacarlos</name>
+    </author>
+    <author>
+      <name>Jaime M. Samaniego</name>
+    </author>
+    <author>
+      <name>Arian J. Jacildo</name>
+    </author>
+    <author>
+      <name>Maria Art Antonette D. Clariño</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2406.05162v21</id>
+    <title>Comparative Performance of the AVL Tree and Three Variants of the Red-Black Tree</title>
+    <updated>2025-06-02T16:45:44Z</updated>
+    <link href="https://arxiv.org/abs/2406.05162v21" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2406.05162v21" rel="related" type="application/pdf" title="pdf"/>
+    <summary>This article compares the performance of the AVL tree to the performance of the bottom-up, top-down, and left-leaning red-black trees. The bottom-up red-black tree is faster than the AVL tree for insertion and deletion of randomly ordered keys. The AVL tree is faster than the bottom-up red-black tree for insertion but slower for deletion of consecutively ordered keys. The top-down red-black tree is faster than the bottom-up red-black tree for insertion but slower for deletion of randomly ordered keys, and slower for insertion and deletion of consecutively ordered keys. The left-leaning red-black tree is slower than the three other trees for insertion and deletion of randomly and consecutively ordered keys. An alternative deletion algorithm, which reduces the number of rebalancing operations required by deletion, is analyzed.</summary>
+    <category term="cs.DS" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2024-06-07T00:48:47Z</published>
+    <arxiv:comment>21 pages, 8 figures, 6 tables</arxiv:comment>
+    <arxiv:primary_category term="cs.DS"/>
+    <arxiv:journal_ref>Software: Practice and Experience, 55(9):1607,2025</arxiv:journal_ref>
+    <author>
+      <name>Russell A. Brown</name>
+    </author>
+    <arxiv:doi>10.1002/spe.3437</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1002/spe.3437" title="doi"/>
+  </entry>
+</feed>

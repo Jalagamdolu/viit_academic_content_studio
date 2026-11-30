@@ -1,0 +1,19 @@
+{"_note": "HAND-MADE in the documented /works shape (synthetic ids)",
+ "meta": {"count": 3},
+ "results": [
+  {"id": "https://openalex.org/W100000001", "display_name": "Height-balanced binary search trees: a survey",
+   "doi": "https://doi.org/10.0000/synthetic.1", "type": "article", "publication_year": 2019, "language": "en",
+   "open_access": {"is_oa": true, "oa_url": "https://example.org/oa/1"},
+   "best_oa_location": {"landing_page_url": "https://example.org/landing/1", "license": "cc-by"},
+   "authorships": [{"author": {"display_name": "A. Author"}}, {"author": {"display_name": "B. Author"}}],
+   "abstract_inverted_index": {"AVL": [0], "trees": [1], "stay": [2], "balanced.": [3]}},
+  {"id": "https://openalex.org/W100000002", "display_name": "Open Data Structures (book)",
+   "type": "book", "publication_year": 2013, "language": "en",
+   "open_access": {"is_oa": true, "oa_url": "https://example.org/oa/book"},
+   "best_oa_location": {"landing_page_url": "https://example.org/landing/book", "license": "cc-by"},
+   "authorships": [], "abstract_inverted_index": null},
+  {"id": "https://openalex.org/W100000003", "display_name": "A dataset (not a resource type we use)",
+   "type": "dataset", "publication_year": 2020, "language": "en",
+   "open_access": {"is_oa": true, "oa_url": "https://example.org/oa/ds"},
+   "best_oa_location": {"landing_page_url": "https://example.org/ds"}, "authorships": []}
+ ]}

@@ -92,6 +92,17 @@ class Settings(BaseModel):
     )
 
     # Documents: Gotenberg (internal network only, basic auth)
+    # Module 4: course resource curator (free sources only; docs/resources.md)
+    youtube_api_key: str = ""
+    openalex_api_key: str = ""
+    resources_contact: str = ""  # contact in our User-Agent (Wikipedia/Open Library/arXiv)
+    resources_language: str = "en"  # TODO(VIIT) #31: English only for now
+    resources_min_per_unit: int = 3  # TODO(VIIT) #32
+    resources_max_per_unit: int = 6
+    resources_max_video_minutes: int = 60  # TODO(VIIT) #33
+    linkcheck_timeout_s: float = 10.0
+    linkcheck_max_bytes: int = 1_048_576
+
     gotenberg_url: str = "http://gotenberg:3000"
     gotenberg_username: str = ""
     gotenberg_password: str = ""
@@ -206,6 +217,15 @@ def load_settings() -> Settings:
         llm_timeout_s=float(_env("LLM_TIMEOUT_S", "120")),
         job_timeout_s=int(_env("JOB_TIMEOUT_S", "600")),
         stalled_after_s=int(_env("STALLED_AFTER_S", "660")),
+        youtube_api_key=_env("YOUTUBE_API_KEY"),
+        openalex_api_key=_env("OPENALEX_API_KEY"),
+        resources_contact=_env("RESOURCES_CONTACT"),
+        resources_language=_env("RESOURCES_LANGUAGE", "en"),
+        resources_min_per_unit=int(_env("RESOURCES_MIN_PER_UNIT", "3")),
+        resources_max_per_unit=int(_env("RESOURCES_MAX_PER_UNIT", "6")),
+        resources_max_video_minutes=int(_env("RESOURCES_MAX_VIDEO_MINUTES", "60")),
+        linkcheck_timeout_s=float(_env("LINKCHECK_TIMEOUT_S", "10")),
+        linkcheck_max_bytes=int(_env("LINKCHECK_MAX_BYTES", "1048576")),
         gotenberg_url=_env("GOTENBERG_URL", "http://gotenberg:3000"),
         gotenberg_username=_env("GOTENBERG_USERNAME"),
         gotenberg_password=_env("GOTENBERG_PASSWORD"),

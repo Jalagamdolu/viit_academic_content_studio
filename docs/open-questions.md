@@ -15,7 +15,7 @@ These details are **not invented** in code. Each has a `TODO(VIIT)` where it mat
 | 9 | Question bank format and where it lives today | Module 2 | Waiting |
 | 10 | Watermark text and download-log fields required for sealed papers | Module 2 | Waiting |
 | 11 | Email/WhatsApp provider for alerts | Alerts | Waiting |
-| 12 | Which search APIs are acceptable for the resource curator | Module 4 | To agree |
+| 12 | Which search APIs are acceptable for the resource curator. **Assumed (Phase 6):** YouTube Data API, OpenAlex, Wikipedia, arXiv, Open Library + an admin catalogue (free tiers only; docs/resources.md) | Module 4 | Assumed, to confirm |
 | 13 | Branding: logo and colours for the web app | Web | Waiting |
 | 14 | Backup destination and retention policy | Ops | To agree |
 | 15 | Programme and regulation codes (e.g. R20/R23), credits format | Courses | Waiting |
@@ -33,3 +33,15 @@ These details are **not invented** in code. Each has a `TODO(VIIT)` where it mat
 | 27 | Who may release an approved lesson plan, and does release trigger Drive delivery (Phase 5)? | Approvals | To agree |
 | 28 | Course file contents for NBA/NAAC: which sections, in what order, which are mandatory (`viit_rules.course_file.SECTIONS`; a synthetic list for now) | Course file | Waiting |
 | 29 | Fonts and fields used by VIIT's real Word templates (install the fonts in `infra/gotenberg`; confirm `template_types` fields) | Documents | Waiting |
+| 30 | **Assumption:** the free sources above only; Google Custom Search (closed, ends 1 Jan 2027) and Brave (card + storage needs a custom plan) are not used | Module 4 | Assumed, to confirm |
+| 31 | **Assumption:** English-language resources only (`RESOURCES_LANGUAGE=en`) | Module 4 | Assumed, to confirm |
+| 32 | **Assumption:** 3–6 resources per unit, at least 1 video and 1 text (book, notes or article); papers optional | Module 4 | Assumed, to confirm |
+| 33 | **Assumption:** videos at most 60 minutes | Module 4 | Assumed, to confirm |
+| 34 | **Assumption:** resource lists are for faculty + HoD only (no students, no IQAC) | Module 4 | Assumed, to confirm |
+| 35 | **Assumption:** links that break after approval are auto-flagged (owner notified), not re-approved | Module 4 | Assumed, to confirm |
+| 36 | **Assumption:** if the AI quota runs out, faculty may pick from verified but unranked candidates by hand | Module 4 | Assumed, to confirm |
+| 37 | **Assumption:** Sheet columns: Unit, Type, Title, Source, URL, Duration, COs, Added by, Link status, Checked at | Module 4 | Assumed, to confirm |
+| 38 | **Assumption:** the trusted catalogue (NPTEL/SWAYAM/OCW/OpenStax pages) starts empty; the admin adds rows | Module 4 | Assumed, to confirm |
+| 39 | May we link to NPTEL/SWAYAM course pages? (their terms say "All rights reserved"; we store links only, no content) | Module 4 | To ask (support-elearn@nptel.iitm.ac.in) |
+| 40 | YouTube API terms ask for attribution and a privacy policy for apps using the API: does VIIT have a privacy-policy page we can link? | Module 4 | Waiting |
+| 41 | Who owns the production API keys (Google Cloud project for YouTube, OpenAlex account)? Dev uses the developer's own free keys in `.env` | Module 4 | Waiting |
