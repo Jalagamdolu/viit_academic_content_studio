@@ -223,6 +223,16 @@ async def _gather(ctx: Ctx, offering: dict[str, Any]) -> tuple[CourseFileInputs,
         "select count(*)::int as n from app.offering_timetable_slots where offering_id = %s",
         (oid,),
     )
+    resources = (
+        await fetch_one(
+            ctx.conn,
+            "select status::text as status from app.resource_lists where syllabus_version_id = %s "
+            "order by (status in ('approved', 'released')) desc, version desc limit 1",
+            (sv["id"],),
+        )
+        if sv
+        else None
+    )
     inputs = CourseFileInputs(
         faculty_assigned=offering["faculty_id"] is not None,
         syllabus_status=sv["status"] if sv else None,
@@ -230,6 +240,7 @@ async def _gather(ctx: Ctx, offering: dict[str, Any]) -> tuple[CourseFileInputs,
         co_po_status=matrix["status"] if matrix else None,
         lesson_plan_status=plan["status"] if plan else None,
         timetable_slots=slots["n"] if slots else 0,
+        resource_list_status=resources["status"] if resources else None,
     )
     final = {
         "syllabus_version_id": sv["id"] if sv and sv["status"] == "locked" else None,

@@ -32,6 +32,7 @@ from viit_api.routers import (
     module1,
     offerings,
     outputs,
+    resources,
     syllabus,
     templates,
 )
@@ -163,6 +164,7 @@ def create_app(
     app.include_router(jobs.router)
     app.include_router(module1.router)
     app.include_router(outputs.router)
+    app.include_router(resources.router)
     app.include_router(templates.router)
     return app
 

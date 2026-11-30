@@ -17,6 +17,17 @@ from viit_llm.transport import GoogleGenAITransport
 
 from viit_worker.delivery.alerts import Mailer, build_mailer
 from viit_worker.delivery.drive import DriveClient, build_drive_client
+from viit_worker.delivery.sheets import SheetsClient, build_sheets_client
+from viit_worker.resources.linkcheck import LinkChecker, user_agent
+from viit_worker.resources.sources import (
+    ArxivClient,
+    CatalogueSource,
+    OpenAlexClient,
+    OpenLibraryClient,
+    SourceClient,
+    WikipediaClient,
+    YouTubeClient,
+)
 
 
 @dataclass
@@ -30,6 +41,10 @@ class WorkerDeps:
     checkpointer_pool: AsyncConnectionPool | None = None
     drive: DriveClient | None = None  # delivery after release (local folder or Google)
     mailer: Mailer | None = None  # alerts: links only
+    sheets: SheetsClient | None = None  # Module 4 export after release
+    resource_sources: list[SourceClient] | None = None  # Module 4 free sources
+    link_checker: LinkChecker | None = None  # SSRF-guarded
+    youtube: YouTubeClient | None = None  # videos.list (re-check, 30-day refresh)
 
 
 _deps: WorkerDeps | None = None
@@ -82,6 +97,19 @@ def build_deps(settings: Settings) -> WorkerDeps:
         else None
     )
     checkpointer_pool = create_checkpointer_pool(settings.worker_database_url)
+    drive = build_drive_client(settings)
+    ua = user_agent(settings.resources_contact)
+    youtube = (
+        YouTubeClient(settings.youtube_api_key, user_agent=ua) if settings.youtube_api_key else None
+    )
+    sources: list[SourceClient] = [
+        CatalogueSource(pool),
+        *([youtube] if youtube else []),
+        OpenAlexClient(settings.openalex_api_key, user_agent=ua),
+        WikipediaClient(user_agent=ua),
+        OpenLibraryClient(user_agent=ua),
+        ArxivClient(user_agent=ua),
+    ]
     return WorkerDeps(
         settings=settings,
         pool=pool,
@@ -100,6 +128,14 @@ def build_deps(settings: Settings) -> WorkerDeps:
         ),
         checkpointer=create_checkpointer(checkpointer_pool),
         checkpointer_pool=checkpointer_pool,
-        drive=build_drive_client(settings),
+        drive=drive,
         mailer=build_mailer(settings),
+        sheets=build_sheets_client(settings, drive),
+        resource_sources=sources,
+        link_checker=LinkChecker(
+            user_agent=ua,
+            timeout_s=settings.linkcheck_timeout_s,
+            max_bytes=settings.linkcheck_max_bytes,
+        ),
+        youtube=youtube,
     )

@@ -14,6 +14,7 @@ import { LessonPlansPage } from '@/pages/LessonPlansPage'
 import { AdminJobsPage } from '@/pages/AdminJobsPage'
 import { AdminTemplatesPage } from '@/pages/AdminTemplatesPage'
 import { CourseFilePage } from '@/pages/CourseFilePage'
+import { ResourcesPage } from '@/pages/ResourcesPage'
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -28,6 +29,8 @@ export const router = createBrowserRouter([
           { path: '/offerings/:offeringId', element: <OfferingSyllabusPage /> },
           { path: '/syllabus/:versionId', element: <SyllabusReviewPage /> },
           { path: '/syllabus/:versionId/co-po', element: <CoPoPage /> },
+          { path: '/syllabus/:versionId/resources', element: <ResourcesPage /> },
+          { path: '/resource-lists/:listId', element: <ResourcesPage /> },
           { path: '/offerings/:offeringId/lesson-plans', element: <LessonPlansPage /> },
           { path: '/lesson-plans/:planId', element: <LessonPlanPage /> },
           { path: '/admin/jobs', element: <AdminJobsPage /> },

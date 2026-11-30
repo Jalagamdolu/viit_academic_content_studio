@@ -27,6 +27,7 @@ def test_everything_final_is_complete_and_later_modules_pending() -> None:
         "co_po": "done",
         "timetable": "done",
         "lesson_plan": "done",
+        "resources": "missing",
         "question_papers": "pending",
         "assignments": "pending",
         "attainment": "pending",

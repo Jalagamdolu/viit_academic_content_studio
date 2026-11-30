@@ -161,9 +161,14 @@ function Editor({ version }: { version: SyllabusVersion }) {
         </label>
       )}
       {version.status === 'locked' && (
-        <Link className="text-sm underline" to={`/syllabus/${version.id}/co-po`}>
-          CO–PO matrix for this syllabus →
-        </Link>
+        <p className="flex gap-4">
+          <Link className="text-sm underline" to={`/syllabus/${version.id}/co-po`}>
+            CO–PO matrix for this syllabus →
+          </Link>
+          <Link className="text-sm underline" to={`/syllabus/${version.id}/resources`}>
+            Learning resources →
+          </Link>
+        </p>
       )}
       {version.status === 'locked' && (
         <p className="text-sm text-muted-foreground">Confirmed and locked. Changes go into a new version.</p>

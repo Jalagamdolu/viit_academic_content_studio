@@ -1,8 +1,13 @@
 # Module 4: course resource curator (Phase 6)
 
-Status: **commit 1 of 3** (sources, guarded link checker, rules, storage; no AI).
-Commit 2: the LangGraph workflow + one ranking call per unit on the model chain.
-Commit 3: API + UI, approval (same flow as Module 1), Google Sheet, course-file section.
+Status: **complete** (Phase 6). Flow: faculty press *Find resources* on a locked syllabus ->
+worker gathers candidates from free sources, filters them (rules) and link-checks them ->
+**one LLM call per unit** ranks them (model chain, `resource_rank/v1`) -> Python selects 3-6
+per unit (>=1 video, >=1 text) -> faculty include/exclude, confirm titles, add URLs,
+**Re-check** -> submit -> HoD approves (same SoD) -> release -> Sheet (local: CSV in the Drive
+folder) + link-only email; the course file's *Resources* section is done. IQAC reads
+approved/released lists. If ranking fails for a unit (e.g. every model out of quota), its
+verified candidates are offered **unranked** for faculty to pick by hand.
 
 Budget: **₹0**. Free sources only, no billing anywhere. Every resource URL comes from a
 provider's structured response, the admin catalogue, or a faculty member, **never from a

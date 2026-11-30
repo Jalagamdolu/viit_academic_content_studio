@@ -69,6 +69,32 @@ class Settings(BaseModel):
     gemini_chain_extraction: tuple[str, ...] = ()
     gemini_chain_co_po: tuple[str, ...] = ()
     gemini_chain_lesson_plan: tuple[str, ...] = ()
+    # Modules 2-4 (same shape: model, fallback, thinking, optional chain)
+    gemini_model_resources: str = "gemini-3.8-flash"
+    gemini_model_resources_fallback: str = "gemini-3.6-flash"
+    gemini_thinking_resources: str = "minimal"
+    gemini_chain_resources: tuple[str, ...] = ()
+    gemini_model_question_paper: str = "gemini-3.8-flash"
+    gemini_model_question_paper_fallback: str = "gemini-3.6-flash"
+    gemini_thinking_question_paper: str = "low"
+    gemini_chain_question_paper: tuple[str, ...] = ()
+    gemini_model_question_tag: str = "gemini-3.8-flash"
+    gemini_model_question_tag_fallback: str = "gemini-3.6-flash"
+    gemini_thinking_question_tag: str = "minimal"
+    gemini_chain_question_tag: tuple[str, ...] = ()
+    gemini_model_notes: str = "gemini-3.8-flash"
+    gemini_model_notes_fallback: str = "gemini-3.6-flash"
+    gemini_thinking_notes: str = "low"
+    gemini_chain_notes: tuple[str, ...] = ()
+    gemini_model_quiz: str = "gemini-3.8-flash"
+    gemini_model_quiz_fallback: str = "gemini-3.6-flash"
+    gemini_thinking_quiz: str = "low"
+    gemini_chain_quiz: tuple[str, ...] = ()
+    # Module 3 retrieval: Gemini embeddings (pgvector column size must match)
+    gemini_embedding_model: str = "gemini-embedding-001"
+    gemini_embedding_dim: int = 768
+    # Question papers: real (non-synthetic) papers only with a paid-tier key (rule 7)
+    gemini_key_tier: str = "free"  # free | paid
     llm_run_token_budget: int = 200_000
     llm_max_concurrency: int = 2  # Gemini requests in flight per process
     llm_timeout_s: float = 120.0
@@ -132,7 +158,8 @@ class Settings(BaseModel):
     app_public_url: str = "http://localhost:8080"  # links in alerts point here
 
     def llm_task(self, task: str) -> LlmTaskConfig:
-        """Model chain and thinking level for 'extraction' | 'co_po' | 'lesson_plan'."""
+        """Model chain and thinking level for a task (extraction, co_po, lesson_plan,
+        resources, question_paper, question_tag, notes, quiz)."""
         chain = list(getattr(self, f"gemini_chain_{task}")) or [
             m
             for m in (
@@ -208,6 +235,33 @@ def load_settings() -> Settings:
         gemini_chain_extraction=_env_list("GEMINI_CHAIN_EXTRACTION"),
         gemini_chain_co_po=_env_list("GEMINI_CHAIN_CO_PO"),
         gemini_chain_lesson_plan=_env_list("GEMINI_CHAIN_LESSON_PLAN"),
+        gemini_model_resources=_env("GEMINI_MODEL_RESOURCES", "gemini-3.8-flash"),
+        gemini_model_resources_fallback=_env("GEMINI_MODEL_RESOURCES_FALLBACK", "gemini-3.6-flash"),
+        gemini_thinking_resources=_env("GEMINI_THINKING_RESOURCES", "minimal"),
+        gemini_chain_resources=_env_list("GEMINI_CHAIN_RESOURCES"),
+        gemini_model_question_paper=_env("GEMINI_MODEL_QUESTION_PAPER", "gemini-3.8-flash"),
+        gemini_model_question_paper_fallback=_env(
+            "GEMINI_MODEL_QUESTION_PAPER_FALLBACK", "gemini-3.6-flash"
+        ),
+        gemini_thinking_question_paper=_env("GEMINI_THINKING_QUESTION_PAPER", "low"),
+        gemini_chain_question_paper=_env_list("GEMINI_CHAIN_QUESTION_PAPER"),
+        gemini_model_question_tag=_env("GEMINI_MODEL_QUESTION_TAG", "gemini-3.8-flash"),
+        gemini_model_question_tag_fallback=_env(
+            "GEMINI_MODEL_QUESTION_TAG_FALLBACK", "gemini-3.6-flash"
+        ),
+        gemini_thinking_question_tag=_env("GEMINI_THINKING_QUESTION_TAG", "minimal"),
+        gemini_chain_question_tag=_env_list("GEMINI_CHAIN_QUESTION_TAG"),
+        gemini_model_notes=_env("GEMINI_MODEL_NOTES", "gemini-3.8-flash"),
+        gemini_model_notes_fallback=_env("GEMINI_MODEL_NOTES_FALLBACK", "gemini-3.6-flash"),
+        gemini_thinking_notes=_env("GEMINI_THINKING_NOTES", "low"),
+        gemini_chain_notes=_env_list("GEMINI_CHAIN_NOTES"),
+        gemini_model_quiz=_env("GEMINI_MODEL_QUIZ", "gemini-3.8-flash"),
+        gemini_model_quiz_fallback=_env("GEMINI_MODEL_QUIZ_FALLBACK", "gemini-3.6-flash"),
+        gemini_thinking_quiz=_env("GEMINI_THINKING_QUIZ", "low"),
+        gemini_chain_quiz=_env_list("GEMINI_CHAIN_QUIZ"),
+        gemini_embedding_model=_env("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"),
+        gemini_embedding_dim=int(_env("GEMINI_EMBEDDING_DIM", "768")),
+        gemini_key_tier=_env("GEMINI_KEY_TIER", "free"),
         job_queue=_env("JOB_QUEUE", "default"),
         co_po_averaging_method=_env("CO_PO_AVERAGING_METHOD", "mean_nonzero"),
         llm_run_token_budget=int(_env("LLM_RUN_TOKEN_BUDGET", "200000")),

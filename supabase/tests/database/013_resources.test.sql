@@ -24,9 +24,9 @@ select is((select count(*)::int from app.resource_items where resource_list_id =
   'owner faculty reads the items');
 select throws_ok($$insert into app.resource_lists (offering_id, syllabus_version_id, version)
   values ('e0000000-0000-4000-8000-000000000001', '5a000000-0000-4000-8000-000000000001', 901)$$, '42501', null,
-  'clients cannot create lists yet (API arrives in commit 3)');
-select throws_ok($$update app.resource_items set confirmed_title = 'x'$$, '42501', null,
-  'clients cannot edit items yet');
+  'clients cannot create lists (the worker drafts them)');
+select lives_ok($$update app.resource_items set confirmed_title = 'Faculty title'
+  where id = 'a1000000-0000-4000-8000-000000000001'$$, 'owner faculty edits a draft item');
 select is((select count(*)::int from app.resource_catalogue), 0, 'catalogue starts empty');
 select throws_ok($$insert into app.resource_catalogue (title, url, type, added_by)
   values ('x', 'https://example.org/x', 'course', 'a0000000-0000-4000-8000-000000000001')$$, '42501', null,

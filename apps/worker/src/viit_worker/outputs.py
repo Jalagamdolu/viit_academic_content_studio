@@ -47,10 +47,15 @@ log = get_logger("viit_worker.outputs")
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 PDF_MIME = "application/pdf"
 FINAL = ("approved", "released")
-LABELS: dict[str, str] = {"lesson_plan": "Lesson plan", "course_file": "Course file"}
+LABELS: dict[str, str] = {
+    "lesson_plan": "Lesson plan",
+    "course_file": "Course file",
+    "resource_list": "Resources",
+}
 APP_PATHS: dict[str, str] = {
     "lesson_plan": "/lesson-plans/{id}",
     "course_file": "/offerings/{offering_id}/course-file",
+    "resource_list": "/resource-lists/{id}",
 }
 
 
@@ -69,7 +74,11 @@ class Entity:
 
 # ---------------------------------------------------------------- loading
 async def load_entity(conn: Conn, entity_type: str, entity_id: UUID) -> Entity | None:
-    table = {"lesson_plan": "app.lesson_plans", "course_file": "app.course_files"}.get(entity_type)
+    table = {
+        "lesson_plan": "app.lesson_plans",
+        "course_file": "app.course_files",
+        "resource_list": "app.resource_lists",
+    }.get(entity_type)
     if table is None:
         raise JobFailedError("UNSUPPORTED_ENTITY")
     row = await fetch_one(
@@ -405,6 +414,8 @@ async def deliver_output(
         raise JobFailedError("ENTITY_NOT_FOUND")
     if entity.status != "released" or entity.version != entity_version:
         raise JobFailedError("NOT_RELEASED")  # rule 2: delivery only after release
+    if entity_type == "resource_list":
+        return await deliver_resource_list(deps, drive, mailer, entity)
 
     rendered = await render_output(
         deps,
@@ -523,3 +534,128 @@ async def deliver_output(
         log.warning("alert.email_failed", error=type(exc).__name__)
     await _audit(deps, "alert.email", output_id, {"recipients": len(recipients), "sent": sent})
     return {"output_version_id": str(output_id), "delivered": True, "emails": sent}
+
+
+# ---------------------------------------------------------------- Module 4: Sheet on release
+def _minutes(seconds: int | None) -> str:
+    return "" if seconds is None else f"{round(seconds / 60)} min"
+
+
+async def deliver_resource_list(
+    deps: WorkerDeps, drive: DriveClient, mailer: Mailer, entity: Entity
+) -> dict[str, Any]:
+    """Released resource list -> a Sheet (CSV locally) with OUR data only (confirmed title,
+    URL, ...), never YouTube API metadata -> link-only email. Re-release updates the file."""
+    if deps.sheets is None:
+        raise JobFailedError("DELIVERY_NOT_CONFIGURED")
+    async with deps.pool.connection() as conn:
+        listing = await fetch_one(
+            conn,
+            "select delivered_at, sheet_file_id from app.resource_lists where id = %s",
+            (entity.id,),
+        )
+        if listing is None:
+            raise JobFailedError("ENTITY_NOT_FOUND")
+        if listing["delivered_at"] is not None:
+            return {"resource_list_id": str(entity.id), "delivered": False}
+        rows = await fetch_all(
+            conn,
+            "select u.number as unit, i.type::text as type, i.confirmed_title, i.source, i.url, "
+            "i.duration_s, i.co_codes, i.added_by, i.link_status::text as link_status, "
+            "i.checked_at from app.resource_items i left join app.units u on u.id = i.unit_id "
+            "where i.resource_list_id = %s and not i.removed order by u.number, i.position",
+            (entity.id,),
+        )
+        previous = await fetch_one(
+            conn,
+            "select sheet_file_id from app.resource_lists where offering_id = %s "
+            "and sheet_file_id is not null order by delivered_at desc limit 1",
+            (entity.offering_id,),
+        )
+        course, course_row = await load_course(conn, entity.offering_id)
+        hod_emails = await fetch_all(
+            conn,
+            "select distinct p.email from app.approvals a join app.profiles p on p.id = a.actor_id "
+            "where a.entity_type = 'resource_list' and a.entity_id = %s "
+            "and a.to_state = 'released'",
+            (entity.id,),
+        )
+    sheet_rows = [
+        [
+            "" if r["unit"] is None else str(r["unit"]),
+            r["type"],
+            r["confirmed_title"] or r["url"],
+            r["source"],
+            r["url"],
+            _minutes(r["duration_s"]),
+            ", ".join(r["co_codes"] or []),
+            r["added_by"],
+            r["link_status"],
+            r["checked_at"].strftime("%d-%m-%Y %H:%M") if r["checked_at"] else "",
+        ]
+        for r in rows
+    ]
+    fields = {
+        "department": course_row["department_code"],
+        "course_code": course.code,
+        "course_title": course.title,
+        "academic_year": course.academic_year,
+        "semester": str(course.semester),
+        "section": course.section,
+    }
+    parts = folder_parts(deps.settings.drive_folder_layout, fields)
+    try:
+        folder_id = await drive.ensure_folder(parts)
+        sheet = await deps.sheets.write(
+            folder_id,
+            clean_part(f"{course.code} Resources"),
+            sheet_rows,
+            previous["sheet_file_id"] if previous else None,
+        )
+    except Exception as exc:
+        log.warning("resources.sheet_failed", error=type(exc).__name__)
+        raise JobFailedError("DRIVE_UNAVAILABLE", transient=True) from exc
+    async with deps.pool.connection() as conn:
+        await conn.execute(
+            "update app.resource_lists set sheet_file_id = %s, sheet_link = %s, "
+            "delivered_at = now() where id = %s",
+            (sheet.id, sheet.web_link, entity.id),
+        )
+        await conn.execute(
+            "insert into ops.audit_log (actor_kind, action, entity_type, entity_id, details) "
+            "values ('worker', 'resources.delivered', 'resource_list', %s, %s)",
+            (
+                str(entity.id),
+                Jsonb({"rows": len(sheet_rows), "new_revision": previous is not None}),
+            ),
+        )
+    recipients = sorted(
+        {e for e in [course_row["faculty_email"], *(r["email"] for r in hod_emails)] if e}
+    )
+    app_link = deps.settings.app_public_url.rstrip("/") + APP_PATHS["resource_list"].format(
+        id=entity.id
+    )
+    sent = 0
+    try:
+        if recipients:
+            await mailer.send(
+                Alert(
+                    to=recipients,
+                    subject=f"Released: resources {course.code} section {course.section} "
+                    f"(v{entity.version})",
+                    body=(
+                        f"The resource list for {course.code}, {course.academic_year}, section "
+                        f"{course.section} (version {entity.version}) has been released.\n\n"
+                        f"Sheet: {sheet.web_link}\nStudio: {app_link}\n"
+                    ),
+                )
+            )
+            sent = len(recipients)
+    except Exception as exc:
+        log.warning("alert.email_failed", error=type(exc).__name__)
+    return {
+        "resource_list_id": str(entity.id),
+        "delivered": True,
+        "rows": len(sheet_rows),
+        "emails": sent,
+    }

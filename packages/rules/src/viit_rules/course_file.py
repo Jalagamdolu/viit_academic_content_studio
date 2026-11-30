@@ -30,6 +30,7 @@ Source = Literal[
     "co_po",
     "lesson_plan",
     "timetable",
+    "resources",
     "later_module",
 ]
 
@@ -49,6 +50,7 @@ SECTIONS: tuple[SectionSpec, ...] = (
     SectionSpec("co_po", "CO–PO mapping", "co_po"),
     SectionSpec("timetable", "Timetable", "timetable"),
     SectionSpec("lesson_plan", "Lesson plan", "lesson_plan"),
+    SectionSpec("resources", "Resources", "resources", required=False),
     SectionSpec("question_papers", "Question papers", "later_module", required=False),
     SectionSpec("assignments", "Assignments", "later_module", required=False),
     SectionSpec("attainment", "CO attainment", "later_module", required=False),
@@ -64,6 +66,7 @@ class CourseFileInputs(BaseModel):
     co_po_status: str | None = None  # draft / confirmed / None
     lesson_plan_status: str | None = None  # best plan of the locked syllabus
     timetable_slots: int = 0
+    resource_list_status: str | None = None  # best resource list of the syllabus
 
 
 class SectionResult(BaseModel):
@@ -120,6 +123,12 @@ def _state(spec: SectionSpec, x: CourseFileInputs) -> tuple[State, str]:
                     "it needs HoD approval.",
                 )
             return "missing", "No lesson plan yet."
+        case "resources":
+            if x.resource_list_status in ("approved", "released"):
+                return "done", f"Resource list is {x.resource_list_status}."
+            if x.resource_list_status:
+                return "pending", f"Resource list is {x.resource_list_status.replace('_', ' ')}."
+            return "missing", "No resource list yet."
         case "later_module":
             return "pending", "Added by a later module."
     raise AssertionError(spec.source)  # pragma: no cover
