@@ -16,6 +16,7 @@ import argparse
 import json
 import math
 import re
+import sys
 from typing import Any
 from uuid import uuid4
 
@@ -172,6 +173,12 @@ async def one(client: Any, settings: Settings, section: str, topic: str) -> Metr
         report = check_material(content, list(texts))
         if attempt == 1:
             first = report.passed
+            if not first:  # check codes only
+                print(
+                    f"{section} first try:",
+                    ", ".join(sorted(i.code for i in report.errors)),
+                    file=sys.stderr,
+                )
         if report.passed or attempt > MAX_REPAIR_ROUNDS:
             break
         rounds += 1

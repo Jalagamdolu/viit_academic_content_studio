@@ -23,5 +23,5 @@ Users never read chunks; only the worker does. pgTAP `016_lecture_materials`.
 
 ## Cost
 Embeddings are logged in `ops.llm_calls` (`prompt_name = 'embedding'`); tokens are estimated from
-characters (the API reports none). The `gemini-embedding-001` price in `viit_llm/pricing.py` is
-marked VERIFY.
+characters (the API reports none). The `gemini-embedding-001` price ($0.15 per 1M input tokens, paid tier) was verified
+against Google's pricing page on 2026-12-01.

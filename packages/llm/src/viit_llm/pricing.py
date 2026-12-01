@@ -35,9 +35,10 @@ PRICES: dict[str, tuple[Price, ...]] = {
     # Flash-Lite (free-tier development chain). Read 2026-11-30 from
     # https://aistudio.google.com/docs/pricing (Standard, paid tier).
     "gemini-3.5-flash-lite": (Price(date(2000, 1, 1), 0.30, 2.50),),
-    # VERIFY: read from a summary of a truncated copy of the page, not the verbatim text.
+    # Verified verbatim 2026-12-01 (aistudio.google.com/docs/pricing): $0.25 text in, $1.50 out.
     "gemini-3.1-flash-lite": (Price(date(2000, 1, 1), 0.25, 1.50),),
-    # Embeddings (Module 3), input only. VERIFY: from memory of the pricing page, not re-read.
+    # Embeddings (Module 3), input only. Verified verbatim 2026-12-01 on the same page
+    # "Gemini Embedding", paid tier Standard): $0.15 per 1M input tokens; free tier free of charge.
     "gemini-embedding-001": (Price(date(2000, 1, 1), 0.15, 0.0),),
     # Used only by tests with the fake client.
     "fake-model": (Price(date(2000, 1, 1), 1.00, 2.00),),

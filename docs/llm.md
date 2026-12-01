@@ -63,8 +63,8 @@ GEMINI_CHAIN_LESSON_PLAN=...same...
 ```
 
 The Flash-Lite models were checked against the key's model list (2026-11-30); prices and
-thinking levels are in `pricing.py` / `models.py` (3.1-flash-lite's price is still to be
-re-verified against the pricing page).
+thinking levels are in `pricing.py` / `models.py` (all verified against the pricing page on
+2026-12-01).
 While retrying, the job shows `status_detail = 'llm_busy'` ("AI service busy, retrying" in the UI).
 
 **Live runs so far (free tier, Nov 2026):** `gemini-3.8-flash` answered almost nothing. It was
@@ -148,7 +148,7 @@ Chain entries are `groq:<model>`, e.g.
 same transport, retries transient errors, honours the quota guard (a daily-quota 429 marks the
 embeddings model exhausted), and writes one `ops.llm_calls` row per request (`prompt_name =
 'embedding'`, `prompt_version = '<task_type>-<dim>'`, tokens estimated as characters / 4, price
-VERIFY). There is no chain for embeddings: changing the model means re-ingesting every PDF
+$0.15 per 1M input tokens, verified 2026-12-01). There is no chain for embeddings: changing the model means re-ingesting every PDF
 (vectors from different models are not comparable).
 
 ## Thinking level
