@@ -3,7 +3,7 @@
 Status: **complete** (Phase 6). Flow: faculty press *Find resources* on a locked syllabus ->
 worker gathers candidates from free sources, filters them (rules) and link-checks them ->
 **one LLM call per unit** ranks them (model chain, `resource_rank/v1`) -> Python selects 3-6
-per unit (>=1 video, >=1 text) -> faculty include/exclude, confirm titles, add URLs,
+per unit (>=1 text) -> faculty include/exclude, confirm titles, add URLs,
 **Re-check** -> submit -> HoD approves (same SoD) -> release -> Sheet (local: CSV in the Drive
 folder) + link-only email; the course file's *Resources* section is done. IQAC reads
 approved/released lists. If ranking fails for a unit (e.g. every model out of quota), its
@@ -17,18 +17,22 @@ model**, and every URL is checked by the guarded link checker before anyone sees
 
 | Source | What | Free limit | Key | Terms that shape the design |
 |---|---|---|---|---|
-| YouTube Data API v3 | videos | `search.list`: own bucket, **100 calls/day**; `videos.list`: 1 unit of 10,000/day | free Google Cloud key, no billing | API data refreshed/deleted **within 30 days**; credit YouTube |
 | OpenAlex | open-access papers, books, chapters | free key: **$1/day** (~1,000 searches), resets midnight UTC; 429 `daily_budget` | free account, no payment method | data CC0 |
 | Wikipedia | concept articles | 200 req/min with an identifying User-Agent | none | UA must identify the client + contact |
 | arXiv | preprints | 1 request / 3 s | none | metadata CC0; link to the abstract page |
 | Open Library | readable e-books (`public`/`borrowable`) | 3 req/s with UA + contact | none | no bulk download via API |
 | Catalogue | rows seeded from `supabase/seed/app.resource_catalogue.csv` (NPTEL/SWAYAM/OCW/OpenStax pages; no admin UI) | no external calls | - | links only; NPTEL terms: #39 |
 
+**No YouTube (college decision, 1 Dec 2026: no videos needed).** The YouTube client, its
+30-day metadata refresh job and `YOUTUBE_API_KEY` were removed (migration
+`20261201093020_remove_youtube`). The `video` type stays: faculty can still add a video link
+by hand, and NPTEL catalogue rows are videos. Both go through the link checker.
+
 Not used: Google Custom Search (closed to new customers, discontinued 1 Jan 2027), Brave
 (credit card; storing results needs a custom plan), local SearXNG (scrapes engines).
 
-Keys live in `.env` only (`YOUTUBE_API_KEY`, `OPENALEX_API_KEY`), sent in headers
-(`x-goog-api-key`, `Authorization: Bearer`), never in URLs or logs. Live smoke test:
+The OpenAlex key lives in `.env` only (`OPENALEX_API_KEY`), sent in a header
+(`Authorization: Bearer`), never in URLs or logs. Live smoke test:
 `RUN_LIVE_SOURCES=1 uv run pytest apps/worker/tests/test_resource_sources.py -k live`
 (skipped in CI).
 
@@ -52,17 +56,13 @@ re-check job, no automatic retries). On **every hop**:
 
 Refused URLs are **never fetched** and stored as `link_status = blocked`. Other states:
 `ok`, `broken` (4xx), `unreachable` (DNS/timeout/429/5xx: try later),
-`robots_disallowed`, `gone` (YouTube: deleted or not public), `unchecked`.
+`robots_disallowed`, `unchecked` (`gone` remains in the enum for old rows; nothing sets it now).
 Only `ok` items may be offered or approved (`viit_rules.resources`).
 
-## YouTube 30-day rule
+## What documents show
 
-YouTube API data (title, description, channel, duration, licence) is stored only in the
-`source_*` columns of `app.resource_items`. A daily job (`viit:refresh_youtube_metadata`,
-03:17 UTC) refreshes items whose metadata is 25+ days old with `videos.list` (1 unit per
-50 videos). Deleted or non-public videos: the provider metadata is **deleted** (nulled) and
-the item marked `gone`. Documents and the Sheet show only our own data: the `url` and the
-`confirmed_title` faculty confirm at approval (commit 3).
+Documents and the Sheet show only our own data: the `url` and the `confirmed_title` faculty
+confirm at approval. Provider descriptions are never exported.
 
 ## Untrusted text (commit 2)
 
@@ -74,9 +74,9 @@ scores and tags only (no URL field). The AI "reason" text is escaped in the UI.
 
 ## Rules (`viit_rules.resources`, assumptions #30-#38)
 
-English only; 3-6 per unit, at least one video and one text (book, notes, article); papers
-optional; videos at most 60 min; duplicates (same YouTube id, DOI, arXiv id or normalised
-URL) dropped; only `ok` links.
+English only; 3-6 per unit with at least one text resource (book, notes, article); videos and
+papers optional (no per-unit video requirement since 1 Dec 2026); videos at most 60 min;
+duplicates (same video id, DOI, arXiv id or normalised URL) dropped; only `ok` links.
 
 ## Storage (migration `20261201000500_resources`)
 

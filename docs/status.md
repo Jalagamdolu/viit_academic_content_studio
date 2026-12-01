@@ -10,7 +10,7 @@ server.
 | 1. Lesson plan & course file | Syllabus PDF/Word -> units, topics, hours, COs; CO-PO matrix; sessions placed on the academic calendar; AI writes objective/method/activity per session; HoD approval; Word + PDF from the template; course file with a completeness checklist; Drive on release | hours, session allocation, CO-PO averages, plan checks, course-file sections |
 | 2. Question papers (sealed) | Paper drafted from a blueprint + question bank; owner and HoD only; watermarked, logged downloads | Python plans every question (unit, CO, Bloom's level, marks); the AI writes the text only; totals, Bloom's mix, coverage and duplicates are checked in code; real papers refused without a paid key |
 | 3. Lecture material | Upload course PDFs -> notes, slide outline and quiz drafted only from those PDFs, with sources cited; Word/PDF; quiz to Google Forms on release | citations must point at retrieved passages; quiz shape (4 options, one answer); counts |
-| 4. Resources | Free videos, articles and books per unit, ranked by AI, links checked; Google Sheet on release; IQAC sees approved lists | 3-6 per unit, at least one video and one text, videos under 60 min, live links only, safe link checker |
+| 4. Resources | Free articles, books, papers and NPTEL catalogue links per unit, ranked by AI, links checked; Google Sheet on release; IQAC sees approved lists | 3-6 per unit, at least one text resource, videos (manual/NPTEL) under 60 min, live links only, safe link checker |
 
 Every module has the same approval flow: faculty edit, HoD approves, and no one approves their own work.
 
@@ -29,7 +29,7 @@ Every module has the same approval flow: faculty edit, HoD approves, and no one 
   lecture-notes file were rendered through Gotenberg (`C:\Users\jalag\Downloads\finish_check\`).
 - **Not yet run live:**
   - Google Drive, Sheets and Forms with a service account.
-  - YouTube and OpenAlex search (no keys yet).
+  - OpenAlex search (no key yet).
   - LangSmith upload.
 - **Lesson plan, 3.6-flash vs Flash-Lite (1 Dec, 13:32 IST, synthetic TST101):** both give 57
   sessions, 45 teaching, all filled, all 5 COs, 0 errors, 0 warnings. 3.6-flash cited
@@ -40,6 +40,11 @@ Every module has the same approval flow: faculty edit, HoD approves, and no one 
   Screenshots are in `C:\Users\jalag\Downloads\final_run\`. Fixed after the run: the
   course-file checklist now has a "Lecture material" section (not required; done once a
   lecture is approved or released; rules v2).
+
+- **YouTube removed (1 Dec 2026, college decision: no videos needed):** client, 30-day
+  refresh job, `YOUTUBE_API_KEY` and open question #40 are gone; units no longer need a
+  video. Manual video links and NPTEL catalogue rows still work; every link is still
+  checked by the SSRF-guarded checker.
 
 ## What runs on free tiers today
 - Gemini free key: a chain of 3.6-flash, 3.8-flash and two Flash-Lite models, synthetic data only.

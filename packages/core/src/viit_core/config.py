@@ -132,7 +132,6 @@ class Settings(BaseModel):
 
     # Documents: Gotenberg (internal network only, basic auth)
     # Module 4: course resource curator (free sources only; docs/resources.md)
-    youtube_api_key: str = ""
     openalex_api_key: str = ""
     resources_contact: str = ""  # contact in our User-Agent (Wikipedia/Open Library/arXiv)
     resources_language: str = "en"  # TODO(VIIT) #31: English only for now
@@ -297,7 +296,6 @@ def load_settings() -> Settings:
         llm_timeout_s=float(_env("LLM_TIMEOUT_S", "120")),
         job_timeout_s=int(_env("JOB_TIMEOUT_S", "600")),
         stalled_after_s=int(_env("STALLED_AFTER_S", "660")),
-        youtube_api_key=_env("YOUTUBE_API_KEY"),
         openalex_api_key=_env("OPENALEX_API_KEY"),
         resources_contact=_env("RESOURCES_CONTACT"),
         resources_language=_env("RESOURCES_LANGUAGE", "en"),

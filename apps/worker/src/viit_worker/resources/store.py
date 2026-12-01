@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -36,11 +35,11 @@ async def _save(pool: AsyncConnectionPool, table: str, row_id: Any, result: Link
 async def check_list_items(
     pool: AsyncConnectionPool, checker: LinkChecker, resource_list_id: UUID
 ) -> dict[str, int]:
-    """Check every non-YouTube item of a list (YouTube: videos.list in youtube_refresh)."""
+    """Check every item of a list with the SSRF-guarded link checker."""
     async with pool.connection() as conn:
         cur = await conn.execute(
             "select id, url from app.resource_items where resource_list_id = %s "
-            "and source <> 'youtube' and not removed order by position",
+            "and not removed order by position",
             (resource_list_id,),
         )
         rows = await cur.fetchall()
@@ -70,31 +69,4 @@ async def recheck_list(deps: WorkerDeps, resource_list_id: UUID) -> dict[str, in
     counts: dict[str, int] = {}
     if deps.link_checker is not None:
         counts = await check_list_items(deps.pool, deps.link_checker, resource_list_id)
-    if deps.youtube is not None:
-        async with deps.pool.connection() as conn:
-            cur = await conn.execute(
-                "select id, external_id from app.resource_items where resource_list_id = %s "
-                "and source = 'youtube'",
-                (resource_list_id,),
-            )
-            rows = await cur.fetchall()
-        if rows:
-            info = await deps.youtube.videos([r[1] for r in rows])
-            now = datetime.now(UTC)
-            async with deps.pool.connection() as conn:
-                for item_id, vid in rows:
-                    v = info.get(vid)
-                    ok = v is not None and v.public
-                    await conn.execute(
-                        "update app.resource_items set link_status = %s, link_reason = %s, "
-                        "checked_at = %s where id = %s",
-                        (
-                            "ok" if ok else "gone",
-                            None if ok else "video removed or not public",
-                            now,
-                            item_id,
-                        ),
-                    )
-                    key = "ok" if ok else "gone"
-                    counts[key] = counts.get(key, 0) + 1
     return counts

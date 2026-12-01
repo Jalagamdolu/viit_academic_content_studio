@@ -38,7 +38,7 @@ select lives_ok($$insert into app.resource_items (resource_list_id, url, type, c
   values ('ae000000-0000-4000-8000-0000000000b1', 'https://example.org/notes', 'notes', 'Notes', 'faculty', 'faculty')$$,
   'owner adds a URL');
 select throws_ok($$insert into app.resource_items (resource_list_id, url, type, source, added_by)
-  values ('ae000000-0000-4000-8000-0000000000b1', 'https://example.org/x', 'notes', 'youtube', 'source')$$,
+  values ('ae000000-0000-4000-8000-0000000000b1', 'https://example.org/x', 'notes', 'wikipedia', 'source')$$,
   '42501', null, 'a client cannot pretend an item came from a source');
 select throws_ok($$insert into app.approvals (offering_id, entity_type, entity_id, entity_version, from_state, to_state, actor_id)
   values ('e0000000-0000-4000-8000-000000000001', 'resource_list', 'ae000000-0000-4000-8000-0000000000b1', 910,

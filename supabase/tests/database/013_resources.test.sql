@@ -14,8 +14,8 @@ insert into app.resource_lists (id, offering_id, syllabus_version_id, version)
 values ('ae000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000001',
         '5a000000-0000-4000-8000-000000000001', 900);
 insert into app.resource_items (id, resource_list_id, source, external_id, url, type, confirmed_title)
-values ('a1000000-0000-4000-8000-000000000001', 'ae000000-0000-4000-8000-000000000001', 'youtube',
-        'SYNTH1', 'https://www.youtube.com/watch?v=SYNTH1', 'video', 'Faculty title');
+values ('a1000000-0000-4000-8000-000000000001', 'ae000000-0000-4000-8000-000000000001', 'catalogue',
+        'SYNTH1', 'https://nptel.ac.in/courses/SYNTH1', 'video', 'Faculty title');
 
 -- ================================================================ reading lists and items
 select set_config('request.jwt.claims', :'faculty_a', true);

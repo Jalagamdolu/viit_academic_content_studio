@@ -1,5 +1,5 @@
 """Source clients against recorded (Wikipedia, arXiv, Open Library) and hand-made, documented-
-shape (YouTube, OpenAlex) responses; no network. Live smoke tests: RUN_LIVE_SOURCES=1."""
+shape (OpenAlex) responses; no network. Live smoke tests: RUN_LIVE_SOURCES=1."""
 
 from __future__ import annotations
 
@@ -20,9 +20,7 @@ from viit_worker.resources.sources import (
     SourceError,
     SourceQuotaError,
     WikipediaClient,
-    YouTubeClient,
     clean_text,
-    iso_duration_s,
 )
 
 if sys.platform == "win32":
@@ -57,8 +55,6 @@ def test_clean_text_strips_markup_control_chars_and_caps_length() -> None:
     assert clean_text("<b>AVL</b> &amp; trees\x07\x1b[31m", 100) == "AVL & trees[31m"
     assert clean_text("x" * 50, 10) == "x" * 9 + "…"
     assert clean_text(None, 10) == ""
-    assert iso_duration_s("PT1H2M3S") == 3723 and iso_duration_s("PT18M42S") == 1122
-    assert iso_duration_s("P1DT1S") == 86401 and iso_duration_s("bogus") is None
 
 
 def test_wikipedia_recorded_response() -> None:
@@ -123,50 +119,6 @@ def test_openlibrary_recorded_response_keeps_only_readable_books() -> None:
     assert all(r.url.startswith("https://openlibrary.org/works/") for r in results)
 
 
-def test_youtube_documented_shape_keeps_public_videos_and_sends_key_in_a_header() -> None:
-    seen: list[httpx.Request] = []
-    client = YouTubeClient(
-        "test-key",
-        user_agent=UA,
-        interval_s=0,
-        transport=transport(
-            {
-                "https://www.googleapis.com/youtube/v3/search": (
-                    200,
-                    fixture("youtube_search.json"),
-                ),
-                "https://www.googleapis.com/youtube/v3/videos": (
-                    200,
-                    fixture("youtube_videos.json"),
-                ),
-            },
-            seen,
-        ),
-    )
-    (video,) = search(client)  # the private one and the channel are dropped
-    assert video.url == "https://www.youtube.com/watch?v=SYNTHvid001"
-    assert video.title == "AVL Trees & rotations explained" and video.duration_s == 1122
-    assert "\x07" not in video.description and "<b>" not in video.description
-    assert video.language == "en"
-    for request in seen:
-        assert "test-key" not in str(request.url)  # never in a URL (logs)
-        assert request.headers["x-goog-api-key"] == "test-key"
-    search_params = dict(seen[0].url.params)
-    assert search_params["safeSearch"] == "strict" and search_params["type"] == "video"
-
-
-def test_youtube_quota_exceeded_is_a_distinct_error() -> None:
-    body = b'{"error": {"code": 403, "errors": [{"reason": "quotaExceeded"}]}}'
-    client = YouTubeClient(
-        "k",
-        user_agent=UA,
-        interval_s=0,
-        transport=transport({"https://www.googleapis.com": (403, body)}, []),
-    )
-    with pytest.raises(SourceQuotaError):
-        search(client)
-
-
 def test_openalex_documented_shape_and_bearer_key() -> None:
     seen: list[httpx.Request] = []
     client = OpenAlexClient(
@@ -202,9 +154,7 @@ def test_openalex_daily_budget_is_a_quota_error() -> None:
 LIVE = os.environ.get("RUN_LIVE_SOURCES") == "1"
 
 
-@pytest.mark.skipif(
-    not LIVE, reason="live sources: set RUN_LIVE_SOURCES=1 (and keys for YouTube/OpenAlex)"
-)
+@pytest.mark.skipif(not LIVE, reason="live sources: set RUN_LIVE_SOURCES=1 (and an OpenAlex key)")
 def test_live_sources_smoke() -> None:
     contact = os.environ.get("RESOURCES_CONTACT", "")
     ua = f"VIIT-Content-Studio/0.1 (live smoke; {contact})"
@@ -213,8 +163,6 @@ def test_live_sources_smoke() -> None:
         ArxivClient(user_agent=ua),
         OpenLibraryClient(user_agent=ua),
     ]
-    if os.environ.get("YOUTUBE_API_KEY"):
-        clients.append(YouTubeClient(os.environ["YOUTUBE_API_KEY"], user_agent=ua))
     if os.environ.get("OPENALEX_API_KEY"):
         clients.append(OpenAlexClient(os.environ["OPENALEX_API_KEY"], user_agent=ua))
     for client in clients:

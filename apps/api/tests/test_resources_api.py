@@ -61,9 +61,9 @@ def videos(q: str) -> list[Candidate]:
     s = _slug(q)
     return [
         Candidate(
-            source=Source.YOUTUBE,
+            source=Source.CATALOGUE,
             external_id=f"v1{s}",
-            url=f"https://www.youtube.com/watch?v=v1{s}",
+            url=f"https://nptel.ac.in/courses/v1{s}",
             type=ResourceType.VIDEO,
             title=f"Lecture on {q}",
             description=INJECTION,
@@ -72,9 +72,9 @@ def videos(q: str) -> list[Candidate]:
             duration_s=900,
         ),
         Candidate(
-            source=Source.YOUTUBE,
+            source=Source.CATALOGUE,
             external_id=f"long{s}",
-            url=f"https://www.youtube.com/watch?v=long{s}",
+            url=f"https://nptel.ac.in/courses/long{s}",
             type=ResourceType.VIDEO,
             title="Three-hour marathon",
             language="en",
@@ -205,7 +205,7 @@ def run_worker(
             mailer=mailer or MemoryMailer(),
             sheets=LocalSheetsClient(drive),
             resource_sources=[
-                FakeSource(Source.YOUTUBE, videos),
+                FakeSource(Source.CATALOGUE, videos),
                 FakeSource(Source.WIKIPEDIA, articles),
             ],
             link_checker=FakeChecker(),  # type: ignore[arg-type]
@@ -252,7 +252,7 @@ def test_untrusted_candidate_text_cannot_escape_the_data_block() -> None:
         [
             {
                 "type": "video",
-                "source": "youtube",
+                "source": "catalogue",
                 "title": INJECTION,
                 "description": "x" * 5000,
                 "duration_s": 600,
@@ -421,7 +421,7 @@ def test_curate_review_approve_release(
     ]
     included = [i for i in approved["items"] if not i["removed"]]
     assert {r[2] for r in rows[1:]} == {i["confirmed_title"] for i in included}  # our titles only
-    assert all(INJECTION not in ",".join(r) for r in rows)  # no YouTube descriptions
+    assert all(INJECTION not in ",".join(r) for r in rows)  # no provider descriptions
     (alert,) = mailer.sent
     assert "Sheet: file:" in alert.body and f"/resource-lists/{lst['id']}" in alert.body
     assert "Lecture on" not in alert.body  # links only, no list content

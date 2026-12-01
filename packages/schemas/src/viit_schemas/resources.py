@@ -26,7 +26,6 @@ TEXT_TYPES = frozenset({ResourceType.BOOK, ResourceType.NOTES, ResourceType.ARTI
 
 
 class Source(StrEnum):
-    YOUTUBE = "youtube"
     OPENALEX = "openalex"
     WIKIPEDIA = "wikipedia"
     ARXIV = "arxiv"
@@ -42,7 +41,7 @@ class LinkStatus(StrEnum):
     BLOCKED = "blocked"  # refused by the SSRF guard (never fetched)
     UNREACHABLE = "unreachable"  # DNS failure, timeout, connection error, 429
     ROBOTS_DISALLOWED = "robots_disallowed"  # robots.txt forbids our user agent
-    GONE = "gone"  # provider says it no longer exists / is private (YouTube)
+    GONE = "gone"  # the provider says it no longer exists (kept for stored rows)
 
 
 class Candidate(BaseModel):

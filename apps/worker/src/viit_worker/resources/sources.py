@@ -3,7 +3,6 @@ the provider's structured response, never from a model.
 
 | source      | endpoint                                  | free limit (checked 2026-11-30)        |
 |-------------|-------------------------------------------|----------------------------------------|
-| YouTube     | search.list + videos.list (Data API v3)   | search: 100 calls/day; videos: 1 unit  |
 | OpenAlex    | /works (open-access only)                 | free key: $1/day (~1,000 searches)     |
 | Wikipedia   | Action API list=search                    | 200 req/min with an identifying UA     |
 | arXiv       | export.arxiv.org/api/query                | 1 request every 3 s                    |
@@ -22,7 +21,6 @@ import re
 import time
 import unicodedata
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
 from datetime import date
 from typing import Any, Protocol
 from urllib.parse import quote
@@ -43,7 +41,7 @@ class SourceError(RuntimeError):
 
 
 class SourceQuotaError(SourceError):
-    """The source's free quota for today is used up (e.g. YouTube quotaExceeded)."""
+    """The source's free quota for today is used up."""
 
 
 def clean_text(value: Any, limit: int) -> str:
@@ -54,18 +52,6 @@ def clean_text(value: Any, limit: int) -> str:
     text = "".join(ch for ch in text if ch in "\n\t " or unicodedata.category(ch)[0] not in ("C",))
     text = _SPACE.sub(" ", text).strip()
     return text[: limit - 1] + "…" if len(text) > limit else text
-
-
-_DURATION = re.compile(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$")
-
-
-def iso_duration_s(value: str | None) -> int | None:
-    """YouTube's ISO 8601 duration (PT1H2M3S) -> seconds."""
-    m = _DURATION.match(value or "")
-    if not m:
-        return None
-    d, h, mi, s = (int(x) if x else 0 for x in m.groups())
-    return ((d * 24 + h) * 60 + mi) * 60 + s
 
 
 def _date(value: Any) -> date | None:
@@ -129,110 +115,6 @@ class _Http:
         if len(response.content) > MAX_RESPONSE_BYTES:
             raise SourceError("response too large")
         return response
-
-
-# ---------------------------------------------------------------- YouTube Data API v3
-@dataclass(frozen=True)
-class VideoInfo:
-    video_id: str
-    title: str
-    description: str
-    channel: str
-    published: date | None
-    duration_s: int | None
-    language: str | None
-    public: bool
-    embeddable: bool
-    licence: str | None
-
-
-class YouTubeClient(_Http):
-    source = Source.YOUTUBE
-    API = "https://www.googleapis.com/youtube/v3"
-
-    def __init__(self, api_key: str, **kw: Any) -> None:
-        super().__init__(interval_s=kw.pop("interval_s", 0.2), **kw)
-        if not api_key:
-            raise ValueError("YOUTUBE_API_KEY is not set")
-        self._key = api_key
-
-    async def _call(self, endpoint: str, params: dict[str, Any]) -> dict[str, Any]:
-        # The key goes in a header, never in a URL that could end up in a log.
-        response = await self._get(
-            f"{self.API}/{endpoint}", params, headers={"x-goog-api-key": self._key}
-        )
-        if response.status_code == 403 and "quota" in response.text.lower():
-            raise SourceQuotaError("youtube quota exceeded")
-        if response.status_code >= 400:
-            raise SourceError(f"youtube {endpoint} HTTP {response.status_code}")
-        data: dict[str, Any] = response.json()
-        return data
-
-    async def videos(self, video_ids: list[str]) -> dict[str, VideoInfo]:
-        """videos.list (1 unit per call, up to 50 ids). Missing ids = gone or not visible."""
-        found: dict[str, VideoInfo] = {}
-        for start in range(0, len(video_ids), 50):
-            batch = video_ids[start : start + 50]
-            data = await self._call(
-                "videos",
-                {"part": "snippet,contentDetails,status", "id": ",".join(batch), "maxResults": 50},
-            )
-            for item in data.get("items", []):
-                snippet = item.get("snippet", {})
-                status = item.get("status", {})
-                found[item["id"]] = VideoInfo(
-                    video_id=item["id"],
-                    title=clean_text(snippet.get("title"), TITLE_MAX),
-                    description=clean_text(snippet.get("description"), DESCRIPTION_MAX),
-                    channel=clean_text(snippet.get("channelTitle"), 200),
-                    published=_date(snippet.get("publishedAt")),
-                    duration_s=iso_duration_s(item.get("contentDetails", {}).get("duration")),
-                    language=(
-                        snippet.get("defaultAudioLanguage") or snippet.get("defaultLanguage")
-                    ),
-                    public=status.get("privacyStatus") == "public",
-                    embeddable=bool(status.get("embeddable", False)),
-                    licence=status.get("license"),
-                )
-        return found
-
-    async def search(self, query: str, limit: int) -> list[Candidate]:
-        data = await self._call(
-            "search",
-            {
-                "part": "snippet",
-                "q": query,
-                "type": "video",
-                "maxResults": min(limit, 25),
-                "relevanceLanguage": "en",
-                "safeSearch": "strict",
-                "videoEmbeddable": "true",
-            },
-        )
-        ids = [i["id"]["videoId"] for i in data.get("items", []) if i.get("id", {}).get("videoId")]
-        info = await self.videos(ids) if ids else {}
-        out = []
-        for vid in ids:
-            v = info.get(vid)
-            if v is None or not v.public:
-                continue
-            out.append(
-                Candidate(
-                    source=Source.YOUTUBE,
-                    external_id=vid,
-                    url=f"https://www.youtube.com/watch?v={vid}",
-                    type=ResourceType.VIDEO,
-                    title=v.title,
-                    description=v.description,
-                    author=v.channel,
-                    language=(v.language or "")[:2] or None,
-                    duration_s=v.duration_s,
-                    published=v.published,
-                    licence=v.licence,
-                    query=query,
-                )
-            )
-        return out
 
 
 # ---------------------------------------------------------------- OpenAlex (open access only)

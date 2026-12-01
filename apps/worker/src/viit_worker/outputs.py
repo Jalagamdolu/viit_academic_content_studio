@@ -735,7 +735,7 @@ async def deliver_resource_list(
     deps: WorkerDeps, drive: DriveClient, mailer: Mailer, entity: Entity
 ) -> dict[str, Any]:
     """Released resource list -> a Sheet (CSV locally) with OUR data only (confirmed title,
-    URL, ...), never YouTube API metadata -> link-only email. Re-release updates the file."""
+    URL, ...) -> link-only email. Re-release updates the file."""
     if deps.sheets is None:
         raise JobFailedError("DELIVERY_NOT_CONFIGURED")
     async with deps.pool.connection() as conn:

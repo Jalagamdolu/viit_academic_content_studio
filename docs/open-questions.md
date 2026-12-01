@@ -15,7 +15,7 @@ These details are **not invented** in code. Each has a `TODO(VIIT)` where it mat
 | 9 | Question bank format and where it lives today | Module 2 | Waiting |
 | 10 | Watermark text and download-log fields required for sealed papers | Module 2 | Waiting |
 | 11 | Email provider for alerts (email only) | Alerts | Waiting |
-| 12 | Which search APIs are acceptable for the resource curator. **Assumed (Phase 6):** YouTube Data API, OpenAlex, Wikipedia, arXiv, Open Library + an admin catalogue (free tiers only; docs/resources.md) | Module 4 | Assumed, to confirm |
+| 12 | Which search APIs are acceptable for the resource curator. **Assumed (Phase 6):** OpenAlex, Wikipedia, arXiv, Open Library + an admin catalogue (free tiers only; docs/resources.md) | Module 4 | Assumed, to confirm |
 | 13 | Branding: logo and colours for the web app | Web | Waiting |
 | 14 | Backup destination and retention policy | Ops | To agree |
 | 15 | Programme and regulation codes (e.g. R20/R23), credits format | Courses | Waiting |
@@ -43,8 +43,8 @@ These details are **not invented** in code. Each has a `TODO(VIIT)` where it mat
 | 37 | **Assumption:** Sheet columns: Unit, Type, Title, Source, URL, Duration, COs, Added by, Link status, Checked at | Module 4 | Assumed, to confirm |
 | 38 | **Assumption:** the trusted catalogue (NPTEL/SWAYAM/OCW/OpenStax pages) is seeded from `supabase/seed/app.resource_catalogue.csv` (starts empty; no admin UI) | Module 4 | Assumed, to confirm |
 | 39 | May we link to NPTEL/SWAYAM course pages? (their terms say "All rights reserved"; we store links only, no content) | Module 4 | To ask (support-elearn@nptel.iitm.ac.in) |
-| 40 | YouTube API terms ask for attribution and a privacy policy for apps using the API: does VIIT have a privacy-policy page we can link? | Module 4 | Waiting |
-| 41 | Who owns the production API keys (Google Cloud project for YouTube, OpenAlex account)? Dev uses the developer's own free keys in `.env` | Module 4 | Waiting |
+| 40 | ~~YouTube attribution and privacy policy~~ | Module 4 | Closed 1 Dec 2026: YouTube removed (college decision: no videos needed) |
+| 41 | Who owns the production API keys (OpenAlex account)? Dev uses the developer's own free keys in `.env` | Module 4 | Waiting |
 | 42 | VIIT's question paper template (header, instructions, OR-choices, signature lines). The repo ships a placeholder (`question_paper/v1`) | Module 2 | Waiting |
 | 43 | Who may download an approved paper besides the owner and HoD (exam cell? CoE?), and should release hand it to them? Today: owner + HoD only, nothing is delivered | Module 2 | Waiting |
 | 44 | Real question bank source and format (per course? shared?). Dev loads a synthetic CSV (`supabase/seed/exam.question_bank.csv`) | Module 2 | Waiting |

@@ -2,9 +2,9 @@
 
 Filters (before anyone sees a candidate) and the per-unit coverage check for a list.
 Defaults are assumptions until VIIT confirms (docs/open-questions.md #30-#37):
-English only; 3-6 resources per unit with at least one video and one text resource (book,
-notes or article); papers optional; videos at most 60 minutes. Only links the guarded
-checker marked `ok` may be offered or approved.
+English only; 3-6 resources per unit with at least one text resource (book, notes or
+article); videos (manual links, NPTEL catalogue) and papers optional; videos at most 60
+minutes. Only links the guarded checker marked `ok` may be offered or approved.
 """
 
 from __future__ import annotations
@@ -174,16 +174,6 @@ def check_list(
                     unit=unit,
                     message=f"Unit {unit + 1} has {len(mine)} resources; "
                     f"at most {rules.max_per_unit}.",
-                )
-            )
-        if not any(i.type == ResourceType.VIDEO for i in mine):
-            issues.append(
-                ValidationIssue(
-                    code="UNIT_NO_VIDEO",
-                    severity=E,
-                    path=path,
-                    unit=unit,
-                    message=f"Unit {unit + 1} needs at least one video.",
                 )
             )
         if not any(i.type in TEXT_TYPES for i in mine):

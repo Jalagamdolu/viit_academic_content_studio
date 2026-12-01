@@ -28,7 +28,6 @@ from viit_worker.resources.sources import (
     OpenLibraryClient,
     SourceClient,
     WikipediaClient,
-    YouTubeClient,
 )
 
 
@@ -46,7 +45,6 @@ class WorkerDeps:
     sheets: SheetsClient | None = None  # Module 4 export after release
     resource_sources: list[SourceClient] | None = None  # Module 4 free sources
     link_checker: LinkChecker | None = None  # SSRF-guarded
-    youtube: YouTubeClient | None = None  # videos.list (re-check, 30-day refresh)
     exam_pool: AsyncConnectionPool | None = None  # role worker_exam: the exam schema only
     forms: FormsClient | None = None  # Module 3 quiz after release
 
@@ -114,12 +112,8 @@ def build_deps(settings: Settings) -> WorkerDeps:
     checkpointer_pool = create_checkpointer_pool(settings.worker_database_url)
     drive = build_drive_client(settings)
     ua = user_agent(settings.resources_contact)
-    youtube = (
-        YouTubeClient(settings.youtube_api_key, user_agent=ua) if settings.youtube_api_key else None
-    )
     sources: list[SourceClient] = [
         CatalogueSource(pool),
-        *([youtube] if youtube else []),
         OpenAlexClient(settings.openalex_api_key, user_agent=ua),
         WikipediaClient(user_agent=ua),
         OpenLibraryClient(user_agent=ua),
@@ -153,7 +147,6 @@ def build_deps(settings: Settings) -> WorkerDeps:
             timeout_s=settings.linkcheck_timeout_s,
             max_bytes=settings.linkcheck_max_bytes,
         ),
-        youtube=youtube,
         exam_pool=(
             create_pool(settings.worker_exam_database_url, min_size=1, max_size=2)
             if settings.worker_exam_database_url

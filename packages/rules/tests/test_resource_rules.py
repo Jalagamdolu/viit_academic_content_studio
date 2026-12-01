@@ -93,7 +93,6 @@ def test_a_complete_list_passes() -> None:
     [
         ([item(0, V, 0), item(0, B, 1)], "UNIT_TOO_FEW"),
         ([item(0, V, n) for n in range(6)] + [item(0, B, 9)], "UNIT_TOO_MANY"),
-        ([item(0, B, 0), item(0, N, 1), item(0, A, 2)], "UNIT_NO_VIDEO"),
         ([item(0, V, 0), item(0, V, 1), item(0, P, 2)], "UNIT_NO_TEXT"),
         (
             [item(0, V, 0), item(0, B, 1), item(0, A, 2, link_status=LinkStatus.BLOCKED)],
@@ -121,4 +120,10 @@ def test_removed_items_do_not_count_and_duplicates_are_errors() -> None:
 
 def test_a_unit_with_nothing_reports_every_gap() -> None:
     codes = {i.code for i in check_list([], unit_count=1, rules=RULES).issues}
-    assert codes == {"UNIT_TOO_FEW", "UNIT_NO_VIDEO", "UNIT_NO_TEXT"}
+    assert codes == {"UNIT_TOO_FEW", "UNIT_NO_TEXT"}
+
+
+def test_videos_are_optional() -> None:
+    # college decision (Dec 2026): no videos needed; text-only units pass
+    report = check_list([item(0, B, 0), item(0, N, 1), item(0, A, 2)], unit_count=1, rules=RULES)
+    assert report.passed, report.issues

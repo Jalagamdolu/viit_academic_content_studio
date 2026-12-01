@@ -2,10 +2,10 @@
 
     load_context -> gather (Python: queries, free sources, rules filter, guarded link check)
       -> rank_unit x N (Send; ONE LLM call per unit on the model chain)
-      -> select (Python: >=1 video + >=1 text, 3-6 per unit) -> save draft list
+      -> select (Python: >=1 text, a video if one is offered, 3-6 per unit) -> save draft list
 
 - URLs only ever come from sources/catalogue (never from the model); every candidate shown
-  passed the SSRF-guarded link check (YouTube: public per videos.list).
+  passed the SSRF-guarded link check.
 - Candidate text is untrusted: cleaned, capped and placed inside a marked data block; the
   model returns indexes + scores + CO codes + a short reason (no URL field).
 - A unit whose ranking call fails (quota used up on every model, unavailable, ...) is saved
@@ -28,7 +28,7 @@ from viit_llm.errors import LlmError
 from viit_llm.prompts import RESOURCE_RANK_V1
 from viit_rules.resources import ListItem, ResourceRules, check_list, dedupe_key, filter_candidates
 from viit_schemas.llm.resource_rank import ResourceRankV1
-from viit_schemas.resources import TEXT_TYPES, Candidate, LinkStatus, ResourceType, Source
+from viit_schemas.resources import TEXT_TYPES, Candidate, LinkStatus, ResourceType
 
 from viit_worker.deps import WorkerDeps
 from viit_worker.jobs import JobFailedError, authorize_requester, fetch_all, fetch_one
@@ -101,7 +101,8 @@ def unit_queries(unit: dict[str, Any]) -> list[str]:
 def select_for_unit(
     candidates: list[dict[str, Any]], ranked: list[dict[str, Any]], rules: ResourceRules
 ) -> list[int]:
-    """Indexes to include: best-scored first, at least one video and one text, 3-6 total."""
+    """Indexes to include: best-scored first, at least one text resource (and a video when one
+    is offered, e.g. an NPTEL catalogue row), 3-6 total."""
     order = [
         r["index"] for r in sorted(ranked, key=lambda r: -r["score"]) if r["score"] >= MIN_SCORE
     ]
@@ -208,9 +209,7 @@ def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
             kept, _ = filter_candidates(found, rules)
             verified: list[Candidate] = []
             for c in kept[: MAX_CANDIDATES_PER_UNIT * 2]:
-                if c.source == Source.YOUTUBE:  # public + embeddable already per videos.list
-                    verified.append(c)
-                elif deps.link_checker is not None:
+                if deps.link_checker is not None:
                     result = await deps.link_checker.check(c.url)
                     if result.status == LinkStatus.OK:
                         verified.append(c)
@@ -369,7 +368,6 @@ def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
                 raise JobFailedError("SAVE_FAILED")
             for r in rows:
                 c = r["candidate"]
-                youtube = c["source"] == Source.YOUTUBE.value
                 await conn.execute(
                     "insert into app.resource_items (resource_list_id, unit_id, co_codes, "
                     "position, "
@@ -395,7 +393,7 @@ def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
                         c.get("published"),
                         c.get("duration_s"),
                         c.get("licence"),
-                        now if youtube else None,
+                        None,
                         now,
                         r["score"],
                         r["reason"],
