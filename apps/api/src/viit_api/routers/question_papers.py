@@ -179,6 +179,7 @@ async def _report(
         BlueprintSpec.model_validate(bp["spec"]),
         [c["code"] for c in cos],
         [u["number"] for u in units],
+        trust_tags=False,  # the slot plan (and the faculty's edits) decide; tags warn
     )
     return report, [QuestionOut.model_validate(r) for r in rows], _blueprint(bp)
 

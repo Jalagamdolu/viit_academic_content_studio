@@ -118,3 +118,44 @@ def test_issues_point_at_the_part_to_repair() -> None:
 def test_blueprint_rejects_unknown_levels() -> None:
     with pytest.raises(ValueError):
         PartSpec(name="X", count=1, marks_each=1, bloom_levels=["L9"])
+
+
+def test_plan_slots_covers_everything_and_meets_the_mix() -> None:
+    from viit_rules.blueprint import plan_slots
+
+    spec = BlueprintSpec(
+        parts=[
+            PartSpec(name="Part A", count=4, marks_each=2, bloom_levels=["L1", "L2"]),
+            PartSpec(name="Part B", count=2, marks_each=6, bloom_levels=["L3", "L4"]),
+        ],
+        min_higher_order_share=0.5,
+    )
+    cos, units = ["CO1", "CO2", "CO3", "CO4", "CO5"], [1, 2, 3, 4, 5]
+    slots = plan_slots(spec, cos, units)
+    assert [s.id for s in slots] == ["A1", "A2", "A3", "A4", "B1", "B2"]
+    questions = [
+        PaperQuestion(
+            part=s.part,
+            slot=s.slot,
+            text=f"Question {s.id}?",
+            marks=s.marks,
+            unit_number=s.unit_number,
+            co_code=s.co_code,
+            bloom_level=s.bloom_level,
+        )
+        for s in slots
+    ]
+    assert check_paper(questions, spec, cos, units, trust_tags=False).passed
+
+
+def test_untrusted_tags_are_warnings_in_slot_mode() -> None:
+    a = [
+        q("Part A", 1, 2, 1, "CO1", "L1", tagged_bloom="L3", tagged_co="CO2"),
+        q("Part A", 2, 2, 2, "CO2", "L2"),
+        q("Part B", 1, 5, 1, "CO1", "L3"),
+        q("Part B", 2, 5, 2, "CO2", "L4"),
+    ]
+    trusted = check_paper(a, SPEC, COS, UNITS)
+    planned = check_paper(a, SPEC, COS, UNITS, trust_tags=False)
+    assert not trusted.passed and planned.passed
+    assert {i.code for i in planned.issues} == {"TAG_MISMATCH", "CO_TAG_MISMATCH"}

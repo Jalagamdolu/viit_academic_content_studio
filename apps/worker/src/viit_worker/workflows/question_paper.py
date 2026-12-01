@@ -1,8 +1,9 @@
 """Module 2: question paper drafting (LangGraph, SEALED lane).
 
-    load_context -> draft (one sealed LLM call per part) -> tag (one sealed BLIND call for
-    all questions) -> validate (Python, viit_rules.blueprint) -> revise failing parts (max 2)
-    -> save (exam schema, as worker_exam)
+    load_context (Python plans every slot: part, marks, unit, CO, Bloom's level)
+    -> draft (one sealed call: question TEXT for the slots to write) -> tag (one sealed BLIND
+    call) -> validate (Python, viit_rules.blueprint, the plan decides) -> re-ask only the
+    failing slots or those the tagger reads at another level (max 2) -> save (worker_exam)
 
 Sealed lane rules applied here:
 - question text exists only in this process's memory and in the exam schema: the graph runs
@@ -22,11 +23,11 @@ from langgraph.graph import END, START, StateGraph
 from psycopg.types.json import Jsonb
 from viit_core.logging import get_logger
 from viit_llm.errors import LlmError
-from viit_llm.prompts import QUESTION_PAPER_PART_V1, QUESTION_TAG_V1
-from viit_rules.blueprint import BLOOM, BlueprintSpec, PaperQuestion, check_paper
-from viit_schemas.llm.question_paper_part import QuestionPaperPartV1
+from viit_llm.prompts import QUESTION_PAPER_SLOTS_V1, QUESTION_TAG_V1
+from viit_rules.blueprint import BLOOM, BlueprintSpec, PaperQuestion, check_paper, plan_slots
+from viit_schemas.llm.question_paper_slots import QuestionPaperSlotsV1
 from viit_schemas.llm.question_tag import QuestionTagV1
-from viit_schemas.syllabus import Severity, ValidationReport
+from viit_schemas.syllabus import ValidationReport
 
 from viit_worker.deps import WorkerDeps
 from viit_worker.jobs import JobFailedError, authorize_requester, fetch_all, fetch_one
@@ -45,16 +46,118 @@ class PaperState(TypedDict, total=False):
     blueprint_id: str
     synthetic: bool
     context: dict[str, Any]
-    questions: dict[str, dict[str, Any]]  # "Part A#1" -> question (in memory only)
-    redo_parts: list[int]
+    questions: dict[str, dict[str, Any]]  # slot id "A1" -> question (in memory only)
+    redo_slots: list[str]
     round: int
     report: dict[str, Any]
     paper_id: str
     outcome: str
 
 
-def _key(part: str, slot: int) -> str:
-    return f"{part}#{slot}"
+LEVEL_NAMES = {
+    "L1": "remember", "L2": "understand", "L3": "apply",
+    "L4": "analyse", "L5": "evaluate", "L6": "create",
+}  # fmt: skip
+
+
+# ---------------------------------------------------------------- pure steps (evals reuse them)
+def slot_prompt_inputs(
+    ctx: dict[str, Any], todo: list[dict[str, Any]], notes: list[str]
+) -> dict[str, str]:
+    """Inputs for question_paper_slots/v1: the slots to write (all decided by Python)."""
+    units = {u["number"]: u for u in ctx["units"]}
+    cos = {c["code"]: c["statement"] for c in ctx["course_outcomes"]}
+    levels = {sl["bloom_level"] for sl in todo}
+    bank = [b for b in ctx["bank"] if b["bloom_level"] in levels][:BANK_EXAMPLES]
+    return {
+        "course_title": ctx["course_title"],
+        "units": "\n".join(
+            f"Unit {u['number']}: {u['title']} ({u['topics']})" for u in ctx["units"]
+        ),
+        "course_outcomes": "\n".join(f"{k}: {v}" for k, v in cos.items()),
+        "bank": "\n".join(
+            f"- [unit {b['unit_number']}, {b['co_code']}, {b['bloom_level']}] {b['text']}"
+            for b in bank
+        )
+        or "(none)",
+        "slots": "\n".join(
+            f"[{sl['id']}] {sl['part']}, {sl['marks']} marks | unit "
+            f"{sl['unit_number']}: {units.get(sl['unit_number'], {}).get('title', '')}"
+            f" | {sl['co_code']}: {cos.get(sl['co_code'], '')} | Bloom's "
+            f"{sl['bloom_level']} ({LEVEL_NAMES.get(sl['bloom_level'], '')})"
+            for sl in todo
+        ),
+        "repair_notes": (
+            "\nThe previous draft of these slots had these problems; fix them:\n"
+            + "\n".join(f"- {m}" for m in notes)
+        )
+        if notes
+        else "",
+    }
+
+
+def apply_slot_texts(
+    ctx: dict[str, Any],
+    questions: dict[str, dict[str, Any]],
+    todo: list[dict[str, Any]],
+    texts: QuestionPaperSlotsV1,
+) -> dict[str, dict[str, Any]]:
+    """Put the model's text into the planned slots; everything else comes from the plan.
+    A slot the model skipped stays empty (EMPTY_QUESTION -> asked again)."""
+    slots = {sl["id"]: sl for sl in ctx["slots"]}
+    out = dict(questions)
+    written = {d.slot_id.strip().upper(): d.text.strip() for d in reversed(texts.questions)}
+    for sl in todo:
+        out[sl["id"]] = {
+            "part": sl["part"],
+            "slot": sl["slot"],
+            "text": written.get(sl["id"], ""),
+            "marks": sl["marks"],
+            "unit_number": sl["unit_number"],
+            "co_code": sl["co_code"],
+            "bloom_level": sl["bloom_level"],
+        }
+    assert set(out) <= set(slots)  # noqa: S101 - only planned slots ever exist
+    return out
+
+
+def apply_tags(
+    ctx: dict[str, Any], questions: dict[str, dict[str, Any]], tags: QuestionTagV1
+) -> dict[str, dict[str, Any]]:
+    out = {k: dict(v) for k, v in questions.items()}
+    keys = list(out)
+    valid_cos = {c["code"] for c in ctx["course_outcomes"]}
+    for t in tags.tags:
+        if 0 <= t.index < len(keys):
+            q = out[keys[t.index]]
+            q["tagged_bloom"] = t.bloom_level if t.bloom_level in BLOOM else None
+            q["tagged_co"] = t.co_code if t.co_code in valid_cos else None
+    return out
+
+
+def review(
+    ctx: dict[str, Any], questions: dict[str, dict[str, Any]]
+) -> tuple[ValidationReport, list[str], list[str]]:
+    """Python decides: (report, slots to ask again, repair notes). A slot is asked again when
+    it fails a check or the blind tagger reads it at another Bloom's level."""
+    report = check_paper(
+        [PaperQuestion(**q) for q in questions.values()],
+        BlueprintSpec.model_validate(ctx["spec"]),
+        [c["code"] for c in ctx["course_outcomes"]],
+        [u["number"] for u in ctx["units"]],
+        trust_tags=False,  # the plan (Python) decides level and CO
+    )
+    by_path = {f"parts[{sl['part_index']}].slot[{sl['slot']}]": sl["id"] for sl in ctx["slots"]}
+    redo = {by_path[i.path] for i in report.errors if i.path in by_path}
+    notes = [i.message for i in report.errors if i.path in by_path]
+    for sid, q in questions.items():
+        if q.get("tagged_bloom") and q["tagged_bloom"] != q["bloom_level"]:
+            redo.add(sid)  # the text does not ask for the planned level
+            notes.append(
+                f"[{sid}] reads as {q['tagged_bloom']}; it must ask for {q['bloom_level']} "
+                f"({LEVEL_NAMES.get(q['bloom_level'], '')})."
+            )
+    return report, sorted(redo), notes
 
 
 def build_graph(deps: WorkerDeps) -> Any:
@@ -111,6 +214,7 @@ def build_graph(deps: WorkerDeps) -> Any:
                 (row["code"],),
             )
         spec = BlueprintSpec.model_validate(bp["spec"])
+        slots = plan_slots(spec, [c["code"] for c in cos], [u["number"] for u in units])
         return {
             "context": {
                 "course_title": f"{row['code']} {row['title']}",
@@ -119,87 +223,41 @@ def build_graph(deps: WorkerDeps) -> Any:
                 "units": units,
                 "course_outcomes": cos,
                 "bank": bank,
+                "slots": [vars(sl) for sl in slots],
             },
             "questions": {},
-            "redo_parts": list(range(len(spec.parts))),
+            "redo_slots": [sl.id for sl in slots],
             "round": 0,
         }
 
     async def draft(state: PaperState) -> dict[str, Any]:
         ctx = state["context"]
-        spec = BlueprintSpec.model_validate(ctx["spec"])
-        questions = dict(state.get("questions") or {})
-        report = ValidationReport.model_validate(state["report"]) if state.get("report") else None
+        slots = {sl["id"]: sl for sl in ctx["slots"]}
+        todo = [slots[i] for i in state.get("redo_slots") or [] if i in slots]
+        notes = list(state.get("report", {}).get("repair_notes", [])) if state.get("report") else []
         llm_task = settings.llm_task("question_paper")
-        for n in state.get("redo_parts") or []:
-            part = spec.parts[n]
-            bank = [b for b in ctx["bank"] if b["bloom_level"] in part.bloom_levels][:BANK_EXAMPLES]
-            notes = []
-            if report:
-                notes = [
-                    i.message
-                    for i in report.issues
-                    if i.severity == Severity.ERROR and (i.unit == n or i.unit is None)
-                ]
-            try:
-                result = await deps.llm.generate(
-                    QUESTION_PAPER_PART_V1,
-                    {
-                        "course_title": ctx["course_title"],
-                        "part": f"{part.name} ({part.count} questions, "
-                        f"{part.marks_each} marks each)",
-                        "slots": ", ".join(str(s) for s in range(1, part.count + 1)),
-                        "bloom_levels": ", ".join(part.bloom_levels),
-                        "units": "\n".join(
-                            f"Unit {u['number']}: {u['title']} ({u['topics']})"
-                            for u in ctx["units"]
-                        ),
-                        "course_outcomes": "\n".join(
-                            f"{c['code']}: {c['statement']}" for c in ctx["course_outcomes"]
-                        ),
-                        "bank": "\n".join(
-                            f"- [unit {b['unit_number']}, {b['co_code']}, {b['bloom_level']}] "
-                            f"{b['text']}"
-                            for b in bank
-                        )
-                        or "(none)",
-                        "repair_notes": (
-                            "\nThe previous draft of this part had these problems; fix them:\n"
-                            + "\n".join(f"- {m}" for m in notes)
-                        )
-                        if notes
-                        else "",
-                    },
-                    QuestionPaperPartV1,
-                    model=llm_task.model,
-                    chain=llm_task.chain,
-                    thinking_level=llm_task.thinking_level,
-                    workflow_id=UUID(state["execution_id"]),
-                    node="draft_part",
-                    item_key=f"part-{n}",
-                    attempt=state.get("round", 0) + 1,
-                    sealed=True,
-                    synthetic=state.get("synthetic", True),
-                )
-            except LlmError as exc:
-                raise JobFailedError(exc.code, transient=exc.transient) from None
-            for key in [k for k in questions if k.startswith(f"{part.name}#")]:
-                del questions[key]
-            for d in result.value.questions:
-                if 1 <= d.slot <= part.count and _key(part.name, d.slot) not in questions:
-                    questions[_key(part.name, d.slot)] = {
-                        "part": part.name,
-                        "slot": d.slot,
-                        "text": d.text.strip(),
-                        "marks": part.marks_each,  # the blueprint's, never the model's
-                        "unit_number": d.unit_number,
-                        "co_code": d.co_code,
-                        "bloom_level": d.bloom_level if d.bloom_level in BLOOM else None,
-                    }
+        try:
+            result = await deps.llm.generate(
+                QUESTION_PAPER_SLOTS_V1,
+                slot_prompt_inputs(ctx, todo, notes),
+                QuestionPaperSlotsV1,
+                model=llm_task.model,
+                chain=llm_task.chain,
+                thinking_level=llm_task.thinking_level,
+                workflow_id=UUID(state["execution_id"]),
+                node="draft_slots",
+                item_key="slots",
+                attempt=state.get("round", 0) + 1,
+                sealed=True,
+                synthetic=state.get("synthetic", True),
+            )
+        except LlmError as exc:
+            raise JobFailedError(exc.code, transient=exc.transient) from None
+        questions = apply_slot_texts(ctx, state.get("questions") or {}, todo, result.value)
         log.info(
             "paper.drafted",
             execution_id=state["execution_id"],
-            parts=len(state.get("redo_parts") or []),
+            slots=len(todo),
             questions=len(questions),
             round=state.get("round", 0),
         )
@@ -236,36 +294,23 @@ def build_graph(deps: WorkerDeps) -> Any:
             )
         except LlmError as exc:
             raise JobFailedError(exc.code, transient=exc.transient) from None
-        valid_cos = {c["code"] for c in ctx["course_outcomes"]}
-        for t in result.value.tags:
-            if 0 <= t.index < len(keys):
-                q = questions[keys[t.index]]
-                q["tagged_bloom"] = t.bloom_level if t.bloom_level in BLOOM else None
-                q["tagged_co"] = t.co_code if t.co_code in valid_cos else None
-        return {"questions": questions}
+        return {"questions": apply_tags(ctx, questions, result.value)}
 
     async def validate(state: PaperState) -> dict[str, Any]:
-        ctx = state["context"]
-        spec = BlueprintSpec.model_validate(ctx["spec"])
-        report = check_paper(
-            [PaperQuestion(**q) for q in state["questions"].values()],
-            spec,
-            [c["code"] for c in ctx["course_outcomes"]],
-            [u["number"] for u in ctx["units"]],
-        )
-        failing = sorted({i.unit for i in report.errors if i.unit is not None})
-        if report.errors and not failing:  # paper-level problems (coverage, mix): redo all
-            failing = list(range(len(spec.parts)))
+        report, redo, notes = review(state["context"], state["questions"])
         log.info(
             "paper.validated",
             execution_id=state["execution_id"],
             errors=len(report.errors),
+            redo=len(redo),
             round=state.get("round", 0),
         )
-        return {"report": report.model_dump(mode="json"), "redo_parts": failing}
+        data = report.model_dump(mode="json")
+        data["repair_notes"] = notes  # in memory only (graph has no checkpointer)
+        return {"report": data, "redo_slots": redo}
 
     def after_validate(state: PaperState) -> str:
-        if state["report"]["passed"] or state.get("round", 0) >= MAX_REPAIR_ROUNDS:
+        if not state.get("redo_slots") or state.get("round", 0) >= MAX_REPAIR_ROUNDS:
             return "save"
         return "next_round"
 
@@ -293,7 +338,7 @@ def build_graph(deps: WorkerDeps) -> Any:
                     state["syllabus_version_id"],
                     state["blueprint_id"],
                     state.get("synthetic", True),
-                    Jsonb(state["report"]),
+                    Jsonb({k: v for k, v in state["report"].items() if k != "repair_notes"}),
                     state["execution_id"],
                     state["context"].get("requested_by"),
                     state["offering_id"],

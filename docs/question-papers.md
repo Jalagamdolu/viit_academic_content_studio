@@ -7,12 +7,16 @@
 ## Flow
 1. Faculty pick a blueprint (data in `exam.blueprints`, loaded from `supabase/seed/exam.blueprints.csv`;
    VIIT's real blueprint is open question #2) and a locked syllabus.
-2. Worker `viit:paper_generate` (LangGraph, **no checkpointer**): one sealed call per part
-   (`question_paper_part/v1`, bank examples from `exam.question_bank`) -> one blind sealed call
-   tags Bloom's level + CO for every question (`question_tag/v1`) -> `viit_rules.blueprint.check_paper`
-   decides (counts, marks, total, Bloom's mix, CO + unit coverage, duplicates; tagged values win) ->
-   only failing parts are redrafted with the validator's reasons, max 2 rounds -> saved as a draft.
-   Marks always come from the blueprint.
+2. Worker `viit:paper_generate` (LangGraph, **no checkpointer**), **slot-filling**:
+   `viit_rules.blueprint.plan_slots` decides every question's part, marks, unit, CO and Bloom's
+   level (units and COs round-robin, so all are covered; levels raised within each part until
+   the higher-order share is met) -> one sealed call writes question TEXT only
+   (`question_paper_slots/v1`; the schema has no marks/Bloom/CO fields) -> one blind sealed call
+   tags every question (`question_tag/v1`) -> `check_paper(trust_tags=False)` decides (the plan
+   is the truth; a tag that disagrees is a warning) -> only slots that fail a check (empty,
+   duplicate) or that the tagger reads at another level are asked again, max 2 rounds.
+   (`question_paper_part/v1`, where the model also chose unit/CO/level, failed coverage in 1 of
+   5 live runs and is no longer used.)
 3. Owner edits; the server re-runs the checks on every save. Submit needs a passing report
    (backstopped in `app.apply_approval`). HoD approves (no self-approval, no editor-approval).
 4. Approval queues `viit:paper_render`: placeholder template -> Gotenberg -> master DOCX + PDF in the

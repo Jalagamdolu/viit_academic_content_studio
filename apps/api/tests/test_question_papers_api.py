@@ -12,6 +12,7 @@ import asyncio
 import io
 import json
 import os
+import re
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -26,7 +27,7 @@ from viit_core.db import create_pool
 from viit_llm.llm import LlmClient
 from viit_llm.store import PostgresCallStore
 from viit_llm.transport import FilePart, TransportResult, Usage
-from viit_schemas.llm.question_paper_part import QuestionPaperPartV1
+from viit_schemas.llm.question_paper_slots import QuestionPaperSlotsV1
 from viit_schemas.llm.question_tag import QuestionTagV1
 from viit_worker.delivery.alerts import MemoryMailer
 from viit_worker.deps import WorkerDeps
@@ -45,12 +46,12 @@ LEVEL = {v: k for k, v in VERB.items()}
 
 
 class PaperFake:
-    """Drafts per part; round 1 of Part B has one question pitched too low (the blind
-    tagger catches it from the verb), so Python's check sends only Part B back."""
+    """Fills the slots it is given (text only). In round 1 the last slot is written one
+    level too low; the blind tagger reads it, and only that slot is asked again."""
 
     def __init__(self) -> None:
         self.calls: list[str] = []
-        self.part_b_rounds = 0
+        self.rounds = 0
 
     async def generate(
         self,
@@ -73,25 +74,23 @@ class PaperFake:
                         {"index": index, "bloom_level": LEVEL[verb], "co_code": f"CO{unit}"}
                     )
             return TransportResult(text=json.dumps({"tags": tags}), usage=Usage(300, 50, 0))
-        assert response_schema is QuestionPaperPartV1
-        if "Part A" in prompt:
-            self.calls.append("Part A")
-            levels = ["L1", "L2", "L1", "L2"]
-        else:
-            self.calls.append("Part B")
-            self.part_b_rounds += 1
-            levels = ["L3", "L2" if self.part_b_rounds == 1 else "L4"]  # L2 is wrong for Part B
-        questions = [
-            {
-                "slot": s + 1,
-                "text": f"{VERB[lv]} item {s + 1} r{self.part_b_rounds} unit-{1 + s % 2} "
-                f"{'A' if len(levels) == 4 else 'B'} {SENTINEL}",
-                "unit_number": 1 + s % 2,
-                "co_code": f"CO{1 + s % 2}",
-                "bloom_level": "L3" if len(levels) == 2 else lv,  # Part B always CLAIMS L3
-            }
-            for s, lv in enumerate(levels)
-        ]
+        assert response_schema is QuestionPaperSlotsV1
+        assert (
+            "marks"
+            not in QuestionPaperSlotsV1.model_json_schema()["$defs"]["SlotText"]["properties"]
+        )
+        self.rounds += 1
+        slots = re.findall(r"^\[([A-Z]\d+)\] .*?unit (\d+):.*Bloom's (L\d)", prompt, re.M)
+        self.calls.append(f"slots:{len(slots)}")
+        questions = []
+        for n, (sid, unit, level) in enumerate(slots):
+            lv = "L2" if self.rounds == 1 and n == len(slots) - 1 else level  # one too low
+            questions.append(
+                {
+                    "slot_id": sid,
+                    "text": f"{VERB[lv]} item {sid} r{self.rounds} unit-{unit} {SENTINEL}",
+                }
+            )
         return TransportResult(text=json.dumps({"questions": questions}), usage=Usage(800, 200, 0))
 
 
@@ -199,8 +198,8 @@ def test_paper_sealed_lane_end_to_end(
         fake,
     )
     assert status == "done"
-    # round 1 drafts both parts; the tagger flags Part B Q2; only Part B is redrafted
-    assert fake.calls == ["Part A", "Part B", "tag", "Part B", "tag"]
+    # round 1 fills all 6 slots; the tagger reads the last one too low; only it is re-asked
+    assert fake.calls == ["slots:6", "tag", "slots:1", "tag"]
     paper_id = sql(
         "select id::text from exam.question_papers where workflow_execution_id = %s",
         ex,
@@ -316,7 +315,7 @@ def test_paper_sealed_lane_end_to_end(
         "select sealed, response is null, prompt_name from ops.llm_calls where workflow_id = %s", ex
     )
     assert calls and all(s and no_response for s, no_response, _ in calls)
-    assert {c[2] for c in calls} == {"question_paper_part", "question_tag"}
+    assert {c[2] for c in calls} == {"question_paper_slots", "question_tag"}
     for table in ("ops.llm_calls", "ops.workflow_executions"):
         hits = sql(f"select count(*) from {table} t where t::text like %s", f"%{SENTINEL}%")
         assert hits[0][0] == 0, table

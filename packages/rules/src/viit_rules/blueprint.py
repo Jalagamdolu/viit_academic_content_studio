@@ -67,12 +67,12 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
-def _level(q: PaperQuestion) -> str | None:
-    return q.tagged_bloom or q.bloom_level
+def _level(q: PaperQuestion, trust_tags: bool = True) -> str | None:
+    return (q.tagged_bloom or q.bloom_level) if trust_tags else q.bloom_level
 
 
-def _co(q: PaperQuestion) -> str | None:
-    return q.tagged_co or q.co_code
+def _co(q: PaperQuestion, trust_tags: bool = True) -> str | None:
+    return (q.tagged_co or q.co_code) if trust_tags else q.co_code
 
 
 def check_paper(
@@ -80,8 +80,13 @@ def check_paper(
     spec: BlueprintSpec,
     co_codes: Sequence[str],
     unit_numbers: Sequence[int],
+    *,
+    trust_tags: bool = True,
 ) -> ValidationReport:
-    """Issues carry `unit` = the PART index, so a repair re-drafts only failing parts."""
+    """Issues carry `unit` = the PART index, so a repair re-drafts only failing parts.
+
+    trust_tags=False (slot-filling): level and CO come from the slot plan, which Python
+    made; a blind tag that disagrees stays a TAG_MISMATCH warning (re-ask that slot)."""
     issues: list[ValidationIssue] = []
     part_index = {p.name: n for n, p in enumerate(spec.parts)}
     for n, part in enumerate(spec.parts):
@@ -119,7 +124,7 @@ def check_paper(
                         message=f"{part.name} Q{q.slot} has no text.",
                     )
                 )
-            level = _level(q)
+            level = _level(q, trust_tags)
             if level not in part.bloom_levels:
                 issues.append(
                     ValidationIssue(
@@ -173,7 +178,7 @@ def check_paper(
                 message=f"The paper totals {total} marks; the blueprint says {spec.total_marks}.",
             )
         )
-    higher = sum(q.marks for q in questions if (_level(q) or "L1") >= "L3")
+    higher = sum(q.marks for q in questions if (_level(q, trust_tags) or "L1") >= "L3")
     if total and higher / total < spec.min_higher_order_share:
         issues.append(
             ValidationIssue(
@@ -184,7 +189,7 @@ def check_paper(
             )
         )
     if spec.require_all_cos:
-        missing = sorted(set(co_codes) - {_co(q) for q in questions})
+        missing = sorted(set(co_codes) - {_co(q, trust_tags) for q in questions})
         if missing:
             issues.append(
                 ValidationIssue(
@@ -212,6 +217,7 @@ def check_paper(
                     code="DUPLICATE",
                     severity=E,
                     unit=part_index.get(q.part),
+                    path=f"parts[{part_index.get(q.part)}].slot[{q.slot}]",
                     message=f"{q.part} Q{q.slot} repeats {seen[key]}.",
                 )
             )
@@ -222,3 +228,70 @@ def check_paper(
         passed=not any(i.severity == E for i in issues),
         issues=issues,
     )
+
+
+@dataclass(frozen=True)
+class Slot:
+    """One question to write. Everything but the text is decided here, in Python."""
+
+    id: str  # "A1", "B2": part letter + slot number
+    part: str
+    part_index: int
+    slot: int
+    marks: int
+    bloom_level: str
+    unit_number: int
+    co_code: str
+
+
+def plan_slots(
+    spec: BlueprintSpec, co_codes: Sequence[str], unit_numbers: Sequence[int]
+) -> list[Slot]:
+    """Spread units and COs round-robin over all questions (every unit and CO is covered
+    when there are at least as many questions), cycle each part's allowed Bloom levels,
+    then raise levels within each part's allowance until the higher-order share is met."""
+    units = list(unit_numbers) or [1]
+    cos = list(co_codes) or [""]
+    planned: list[dict[str, object]] = []
+    k = 0
+    for n, part in enumerate(spec.parts):
+        levels = sorted(part.bloom_levels)
+        for s_no in range(1, part.count + 1):
+            planned.append(
+                {
+                    "id": f"{chr(ord('A') + n)}{s_no}",
+                    "part": part.name,
+                    "part_index": n,
+                    "slot": s_no,
+                    "marks": part.marks_each,
+                    "bloom_level": levels[(s_no - 1) % len(levels)],
+                    "unit_number": units[k % len(units)],
+                    "co_code": cos[k % len(cos)],
+                }
+            )
+            k += 1
+    total = sum(int(str(p["marks"])) for p in planned) or 1
+
+    def share() -> float:
+        return sum(int(str(p["marks"])) for p in planned if str(p["bloom_level"]) >= "L3") / total
+
+    for p in sorted(planned, key=lambda p: -int(str(p["marks"]))):
+        if share() >= spec.min_higher_order_share:
+            break
+        allowed = spec.parts[int(str(p["part_index"]))].bloom_levels
+        higher = sorted(lv for lv in allowed if lv >= "L3")
+        if higher and str(p["bloom_level"]) < "L3":
+            p["bloom_level"] = higher[0]
+    return [
+        Slot(
+            id=str(p["id"]),
+            part=str(p["part"]),
+            part_index=int(str(p["part_index"])),
+            slot=int(str(p["slot"])),
+            marks=int(str(p["marks"])),
+            bloom_level=str(p["bloom_level"]),
+            unit_number=int(str(p["unit_number"])),
+            co_code=str(p["co_code"]),
+        )
+        for p in planned
+    ]
