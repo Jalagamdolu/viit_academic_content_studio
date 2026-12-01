@@ -66,7 +66,7 @@ export type CourseFileView = {
   course_title: string
   academic_year: string
   section: string
-  live: Completeness
+  live: Completeness | null
   links: { syllabus_version_id: string | null; lesson_plan_id: string | null }
   current: CourseFile | null
   can_create: boolean

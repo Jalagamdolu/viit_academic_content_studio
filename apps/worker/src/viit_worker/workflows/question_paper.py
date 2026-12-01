@@ -23,9 +23,9 @@ from langgraph.graph import END, START, StateGraph
 from psycopg.types.json import Jsonb
 from viit_core.logging import get_logger
 from viit_llm.errors import LlmError
-from viit_llm.prompts import QUESTION_PAPER_SLOTS_V1, QUESTION_TAG_V1
+from viit_llm.prompts import QUESTION_PAPER_SLOTS_V2, QUESTION_TAG_V1
 from viit_rules.blueprint import BLOOM, BlueprintSpec, PaperQuestion, check_paper, plan_slots
-from viit_schemas.llm.question_paper_slots import QuestionPaperSlotsV1
+from viit_schemas.llm.question_paper_slots import QuestionPaperSlotsV2
 from viit_schemas.llm.question_tag import QuestionTagV1
 from viit_schemas.syllabus import ValidationReport
 
@@ -100,7 +100,7 @@ def apply_slot_texts(
     ctx: dict[str, Any],
     questions: dict[str, dict[str, Any]],
     todo: list[dict[str, Any]],
-    texts: QuestionPaperSlotsV1,
+    texts: QuestionPaperSlotsV2,
 ) -> dict[str, dict[str, Any]]:
     """Put the model's text into the planned slots; everything else comes from the plan.
     A slot the model skipped stays empty (EMPTY_QUESTION -> asked again)."""
@@ -238,9 +238,9 @@ def build_graph(deps: WorkerDeps) -> Any:
         llm_task = settings.llm_task("question_paper")
         try:
             result = await deps.llm.generate(
-                QUESTION_PAPER_SLOTS_V1,
+                QUESTION_PAPER_SLOTS_V2,
                 slot_prompt_inputs(ctx, todo, notes),
-                QuestionPaperSlotsV1,
+                QuestionPaperSlotsV2,
                 model=llm_task.model,
                 chain=llm_task.chain,
                 thinking_level=llm_task.thinking_level,

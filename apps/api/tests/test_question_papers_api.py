@@ -27,7 +27,7 @@ from viit_core.db import create_pool
 from viit_llm.llm import LlmClient
 from viit_llm.store import PostgresCallStore
 from viit_llm.transport import FilePart, TransportResult, Usage
-from viit_schemas.llm.question_paper_slots import QuestionPaperSlotsV1
+from viit_schemas.llm.question_paper_slots import QuestionPaperSlotsV2
 from viit_schemas.llm.question_tag import QuestionTagV1
 from viit_worker.delivery.alerts import MemoryMailer
 from viit_worker.deps import WorkerDeps
@@ -74,10 +74,10 @@ class PaperFake:
                         {"index": index, "bloom_level": LEVEL[verb], "co_code": f"CO{unit}"}
                     )
             return TransportResult(text=json.dumps({"tags": tags}), usage=Usage(300, 50, 0))
-        assert response_schema is QuestionPaperSlotsV1
+        assert response_schema is QuestionPaperSlotsV2
         assert (
             "marks"
-            not in QuestionPaperSlotsV1.model_json_schema()["$defs"]["SlotText"]["properties"]
+            not in QuestionPaperSlotsV2.model_json_schema()["$defs"]["SlotText"]["properties"]
         )
         self.rounds += 1
         slots = re.findall(r"^\[([A-Z]\d+)\] .*?unit (\d+):.*Bloom's (L\d)", prompt, re.M)

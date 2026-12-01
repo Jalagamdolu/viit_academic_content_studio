@@ -17,3 +17,7 @@ class SlotText(BaseModel):
 
 class QuestionPaperSlotsV1(BaseModel):
     questions: list[SlotText] = []
+
+
+class QuestionPaperSlotsV2(QuestionPaperSlotsV1):
+    """`question_paper_slots/v2`: same shape; the prompt adds the self-contained rule."""

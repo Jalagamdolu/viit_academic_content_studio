@@ -43,6 +43,7 @@ PROMPT_TITLE_MAX = 160
 PROMPT_TEXT_MAX = 280
 TARGET_PER_UNIT = 5  # within the 3-6 rule
 MIN_SCORE = 0.4
+SOURCE_MAX_FAILURES = 2  # per run; then the source is skipped (and reported)
 
 
 def merge(left: dict[str, Any] | None, right: dict[str, Any] | None) -> dict[str, Any]:
@@ -185,18 +186,25 @@ def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
     async def gather(state: CurateState) -> dict[str, Any]:
         warnings: list[str] = []
         out: dict[str, list[dict[str, Any]]] = {}
-        dead: set[str] = set()
+        failures: dict[str, int] = {}
         for ui, unit in enumerate(state["context"]["units"]):
             found: list[Candidate] = []
             for query in unit_queries(unit):
                 for source in deps.resource_sources or []:
-                    if source.source in dead:
+                    if failures.get(source.source, 0) >= SOURCE_MAX_FAILURES:
                         continue
                     try:
                         found += await source.search(query, PER_SOURCE)
-                    except SourceError as exc:  # skip this source for the rest of the run
-                        dead.add(source.source)
-                        warnings.append(f"{source.source.value}: {type(exc).__name__}")
+                    except SourceError as exc:  # one slow answer does not drop a source
+                        failures[source.source] = failures.get(source.source, 0) + 1
+                        log.warning(
+                            "resources.source_failed", source=source.source.value, reason=str(exc)
+                        )
+                        if failures[source.source] == SOURCE_MAX_FAILURES:
+                            warnings.append(
+                                f"{source.source.value}: skipped after {SOURCE_MAX_FAILURES} "
+                                f"failures (last: {str(exc)[:60]})"
+                            )
             kept, _ = filter_candidates(found, rules)
             verified: list[Candidate] = []
             for c in kept[: MAX_CANDIDATES_PER_UNIT * 2]:

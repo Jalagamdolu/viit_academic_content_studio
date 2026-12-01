@@ -75,6 +75,25 @@ def _co(q: PaperQuestion, trust_tags: bool = True) -> str | None:
     return (q.tagged_co or q.co_code) if trust_tags else q.co_code
 
 
+# A question must be answerable from its own text: the paper prints text only, so "the graph
+# shown", "the table below", "Figure 2" point at nothing.
+_MISSING_MATERIAL = re.compile(
+    r"\b(?:shown|given|depicted|illustrated|listed)\s+(?:below|above|here)\b"
+    r"|\b(?:following|above|below|accompanying|attached)\s+"
+    r"(?:figure|diagram|table|graph|tree|code|program|snippet|data|dataset|image|chart)\b"
+    r"|\b(?:figure|diagram|table|graph|code|program|snippet|data|image|chart)\s+"
+    r"(?:below|above)\b"
+    r"|\b(?:figure|fig\.|diagram|table|exhibit)\s*\d+"
+    r"|\b(?:representation|figure|diagram|table|graph|code)\s+(?:is\s+)?shown\b"
+    r"|\bas\s+shown\b",
+    re.IGNORECASE,
+)
+
+
+def refers_to_missing_material(text: str) -> bool:
+    return bool(_MISSING_MATERIAL.search(text))
+
+
 def check_paper(
     questions: Sequence[PaperQuestion],
     spec: BlueprintSpec,
@@ -122,6 +141,17 @@ def check_paper(
                         unit=n,
                         path=path,
                         message=f"{part.name} Q{q.slot} has no text.",
+                    )
+                )
+            elif refers_to_missing_material(q.text):
+                issues.append(
+                    ValidationIssue(
+                        code="NOT_SELF_CONTAINED",
+                        severity=E,
+                        unit=n,
+                        path=path,
+                        message=f"{part.name} Q{q.slot} refers to a figure, table, code or data "
+                        "that the paper does not include; state everything in the question.",
                     )
                 )
             level = _level(q, trust_tags)

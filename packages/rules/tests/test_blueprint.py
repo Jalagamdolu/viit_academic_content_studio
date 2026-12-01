@@ -159,3 +159,31 @@ def test_untrusted_tags_are_warnings_in_slot_mode() -> None:
     planned = check_paper(a, SPEC, COS, UNITS, trust_tags=False)
     assert not trusted.passed and planned.passed
     assert {i.code for i in planned.issues} == {"TAG_MISMATCH", "CO_TAG_MISMATCH"}
+
+
+def test_questions_must_be_self_contained() -> None:
+    from viit_rules.blueprint import refers_to_missing_material
+
+    bad = [
+        "Given an undirected graph with 8 vertices and the adjacency list representation shown, "
+        "use BFS to find the shortest path.",
+        "Trace the code below and give its output.",
+        "Using the following table, compute the average.",
+        "Refer to Figure 2 and label the nodes.",
+        "Insert the keys as shown above.",
+    ]
+    good = [
+        "Insert the keys 5, 3, 8 into an empty BST and draw the tree after each insertion.",
+        "Show that the height of a complete binary tree with n nodes is O(log n).",
+        "Explain how a hash table handles collisions.",
+    ]
+    assert all(refers_to_missing_material(t) for t in bad)
+    assert not any(refers_to_missing_material(t) for t in good)
+    a = [
+        q("Part A", 1, 2, 1, "CO1", "L1", text="Trace the code below."),
+        q("Part A", 2, 2, 2, "CO2", "L2"),
+        q("Part B", 1, 5, 1, "CO1", "L3"),
+        q("Part B", 2, 5, 2, "CO2", "L4"),
+    ]
+    report = check_paper(a, SPEC, COS, UNITS, trust_tags=False)
+    assert [i.path for i in report.errors if i.code == "NOT_SELF_CONTAINED"] == ["parts[0].slot[1]"]

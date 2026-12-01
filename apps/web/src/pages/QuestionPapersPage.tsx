@@ -204,7 +204,7 @@ export function QuestionPaperPage() {
                   />
                 ) : (
                   <p>
-                    {q.slot}. {q.text}
+                    {p.questions.indexOf(q) + 1}. {q.text}
                   </p>
                 )}
                 <p className="text-muted-foreground">

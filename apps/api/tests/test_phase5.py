@@ -334,6 +334,18 @@ def test_course_file_checklist_approval_and_delivery(
         p.name for p in folder.iterdir()
     }
 
+    # faculty see who approved (the name is stored on the approval; HoD profiles are not
+    # readable by faculty)
+    mine = call(db_client, "faculty_a", "GET", f"/course-files/{cf['id']}").json()
+    names = {a["to_state"]: a["actor_name"] for a in mine["approvals"]}
+    assert names["approved"] == "Test HoD CSE" and names["released"] == "Test HoD CSE"
+    # IQAC: the offering page shows the latest released version, read-only, no live checklist
+    iqac = call(db_client, "iqac_1", "GET", f"/offerings/{OFFERING_A}/course-file")
+    assert iqac.status_code == 200, iqac.text
+    body = iqac.json()
+    assert body["live"] is None and body["can_create"] is False and body["links"] == {}
+    assert body["current"]["status"] == "released" and not body["current"]["can_review"]
+
     # a released course file is locked; the next version starts a new draft
     assert (
         call(db_client, "faculty_a", "POST", f"/course-files/{cf['id']}/refresh").status_code == 409

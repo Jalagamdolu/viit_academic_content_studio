@@ -102,6 +102,7 @@ class ResourcesView(BaseModel):
     syllabus_version_id: UUID
     offering_id: UUID
     current: ResourceListOut | None
+    active_job_id: UUID | None = None  # a search/re-check still running (survives reloads)
     can_generate: bool
 
 
@@ -232,7 +233,8 @@ async def _out(ctx: Ctx, request: Request, rl: dict[str, Any]) -> ResourceListOu
     approvals = await fetch_all(
         ctx.conn,
         "select a.to_state::text as to_state, a.comment, a.created_at, "
-        "coalesce(nullif(p.full_name, ''), p.email) as actor_name from app.approvals a "
+        "coalesce(a.actor_name, nullif(p.full_name, ''), p.email) as actor_name "
+        "from app.approvals a "
         "left join app.profiles p on p.id = a.actor_id "
         "where a.entity_type = 'resource_list' and a.entity_id = %s order by a.created_at",
         (rl["id"],),
@@ -282,10 +284,18 @@ async def get_resources(version_id: UUID, request: Request, ctx: Ctx) -> Resourc
         "changes_requested",
         "submitted",
     )
+    active = await fetch_one(
+        ctx.conn,
+        "select id from ops.workflow_executions where offering_id = %s "
+        "and graph in ('resource_curate', 'resource_recheck') and status in ('queued', 'running') "
+        "order by created_at desc limit 1",
+        (sv["offering_id"],),
+    )
     return ResourcesView(
         syllabus_version_id=version_id,
         offering_id=sv["offering_id"],
         current=current,
+        active_job_id=active["id"] if active else None,
         can_generate=sv["status"] == "locked"
         and not open_list
         and is_allowed(ctx.user, Action.CREATE, _resource({**sv, "status": None})),

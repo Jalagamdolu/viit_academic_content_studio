@@ -683,7 +683,8 @@ async def _plan_out(ctx: Ctx, request: Request, plan_id: UUID) -> LessonPlanOut:
     )
     approvals = await fetch_all(
         ctx.conn,
-        "select a.from_state::text, a.to_state::text, pr.full_name as actor_name, a.comment, "
+        "select a.from_state::text, a.to_state::text, "
+        "coalesce(a.actor_name, pr.full_name) as actor_name, a.comment, "
         "a.created_at "
         "from app.approvals a left join app.profiles pr on pr.id = a.actor_id "
         "where a.entity_type = 'lesson_plan' and a.entity_id = %s order by a.created_at",

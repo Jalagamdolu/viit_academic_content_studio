@@ -2,11 +2,12 @@
 
 Each section of the course file is `done`, `pending` or `missing`:
 - done: its source exists and is final (syllabus locked, CO-PO confirmed, plan approved, ...);
-- pending: work exists but is not final yet, or the section comes from a later module;
+- pending: work exists but is not final yet, or the studio does not fill the section;
 - missing: nothing exists yet.
 
-A course file can be submitted only when every *required* section is done. Sections that
-later modules fill (question papers, assignments, attainment) are not required yet.
+A course file can be submitted only when every *required* section is done. Question papers
+stay in the sealed exam lane (never copied into a course file); assignments and CO attainment
+are outside the studio for now. None of these three is required.
 
 TODO(VIIT) #28: the section list follows no official format yet; replace SECTIONS with the
 NBA/NAAC course file contents VIIT uses (order, titles, which are mandatory).
@@ -31,7 +32,8 @@ Source = Literal[
     "lesson_plan",
     "timetable",
     "resources",
-    "later_module",
+    "sealed",
+    "manual",
 ]
 
 
@@ -51,9 +53,9 @@ SECTIONS: tuple[SectionSpec, ...] = (
     SectionSpec("timetable", "Timetable", "timetable"),
     SectionSpec("lesson_plan", "Lesson plan", "lesson_plan"),
     SectionSpec("resources", "Resources", "resources", required=False),
-    SectionSpec("question_papers", "Question papers", "later_module", required=False),
-    SectionSpec("assignments", "Assignments", "later_module", required=False),
-    SectionSpec("attainment", "CO attainment", "later_module", required=False),
+    SectionSpec("question_papers", "Question papers", "sealed", required=False),
+    SectionSpec("assignments", "Assignments", "manual", required=False),
+    SectionSpec("attainment", "CO attainment", "manual", required=False),
 )
 
 
@@ -129,8 +131,14 @@ def _state(spec: SectionSpec, x: CourseFileInputs) -> tuple[State, str]:
             if x.resource_list_status:
                 return "pending", f"Resource list is {x.resource_list_status.replace('_', ' ')}."
             return "missing", "No resource list yet."
-        case "later_module":
-            return "pending", "Added by a later module."
+        case "sealed":
+            return (
+                "pending",
+                "Kept in the sealed exam lane (owner and HoD only); not copied into the "
+                "course file.",
+            )
+        case "manual":
+            return "pending", "Not produced by the studio yet; add it outside the studio."
     raise AssertionError(spec.source)  # pragma: no cover
 
 

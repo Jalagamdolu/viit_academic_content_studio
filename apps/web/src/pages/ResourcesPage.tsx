@@ -48,7 +48,13 @@ type ResourceList = {
   can_review: boolean
   can_release: boolean
 }
-type View = { syllabus_version_id: string; offering_id: string; current: ResourceList | null; can_generate: boolean }
+type View = {
+  syllabus_version_id: string
+  offering_id: string
+  current: ResourceList | null
+  can_generate: boolean
+  active_job_id?: string | null
+}
 
 const LINK_BADGE: Record<string, 'success' | 'warning' | 'error' | 'default'> = {
   ok: 'success',
@@ -163,7 +169,6 @@ export function ResourcesPage() {
   const queryClient = useQueryClient()
   const [jobId, setJobId] = useState<string | null>(null)
   const [comment, setComment] = useState('')
-  const job = useJob(jobId)
   const view = useQuery({
     queryKey: ['resources', versionId, listId],
     queryFn: async (): Promise<View> => {
@@ -173,6 +178,9 @@ export function ResourcesPage() {
     },
   })
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['resources'] })
+  // a search or re-check still running after a reload is picked up from the server
+  const shownJobId = jobId ?? view.data?.active_job_id ?? null
+  const job = useJob(shownJobId)
   const finished = job.data && FINISHED.includes(job.data.status)
   useEffect(() => {
     if (finished) refresh()
@@ -222,7 +230,7 @@ export function ResourcesPage() {
         </p>
       </div>
       {[generate.error, edit.error, add.error, recheck.error, act.error, job.error].map((e, k) => (e ? <ErrorNotice key={k} error={e} /> : null))}
-      {jobId && job.data && <JobStatus job={job.data} />}
+      {shownJobId && job.data && <JobStatus job={job.data} />}
       {view.data.can_generate && (
         <Button size="sm" onClick={() => generate.mutate()} disabled={generate.isPending}>
           Find resources

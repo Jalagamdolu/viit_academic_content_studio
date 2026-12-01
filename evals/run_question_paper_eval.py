@@ -33,10 +33,10 @@ from common import (
     usage,
 )
 from viit_core.config import Settings
-from viit_llm.prompts import QUESTION_PAPER_SLOTS_V1, QUESTION_TAG_V1
+from viit_llm.prompts import QUESTION_PAPER_SLOTS_V2, QUESTION_TAG_V1
 from viit_llm.transport import TransportResult, Usage
 from viit_rules.blueprint import BlueprintSpec, plan_slots
-from viit_schemas.llm.question_paper_slots import QuestionPaperSlotsV1
+from viit_schemas.llm.question_paper_slots import QuestionPaperSlotsV2
 from viit_schemas.llm.question_tag import QuestionTagV1
 from viit_worker.workflows.question_paper import (
     MAX_REPAIR_ROUNDS,
@@ -121,7 +121,7 @@ async def one(client: Any, settings: Settings, spec: BlueprintSpec) -> Metrics:
         asked += len(todo)
         task = settings.llm_task("question_paper")
         drafted = await client.generate(
-            QUESTION_PAPER_SLOTS_V1, slot_prompt_inputs(ctx, todo, notes), QuestionPaperSlotsV1,
+            QUESTION_PAPER_SLOTS_V2, slot_prompt_inputs(ctx, todo, notes), QuestionPaperSlotsV2,
             model=task.model, chain=task.chain, thinking_level=task.thinking_level,
             workflow_id=workflow, node="eval_slots", item_key="slots", attempt=attempt, sealed=True,
         )  # fmt: skip
@@ -185,14 +185,14 @@ async def main(args: argparse.Namespace) -> int:
         client, store = new_client(transport, shared=not args.fake)
         rows.append((name, {**await one(client, settings, spec), **usage(store)}))
     print_table(
-        f"Question paper eval - {QUESTION_PAPER_SLOTS_V1.name}/{QUESTION_PAPER_SLOTS_V1.version} "
+        f"Question paper eval - {QUESTION_PAPER_SLOTS_V2.name}/{QUESTION_PAPER_SLOTS_V2.version} "
         f"+ {QUESTION_TAG_V1.name}/{QUESTION_TAG_V1.version} (metrics only)",
         rows,
     )
     if args.langsmith and not args.fake:
         upload(
             "viit-question-paper-synthetic",
-            f"{QUESTION_PAPER_SLOTS_V1.name}/{QUESTION_PAPER_SLOTS_V1.version}",
+            f"{QUESTION_PAPER_SLOTS_V2.name}/{QUESTION_PAPER_SLOTS_V2.version}",
             rows,
         )
     return 0 if all(m["passed"] for _, m in rows) or not args.fake else 1

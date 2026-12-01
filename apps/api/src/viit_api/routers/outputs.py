@@ -171,7 +171,9 @@ class CourseFileView(BaseModel):
     course_title: str
     academic_year: str
     section: str
-    live: CompletenessReport  # what the course file would contain right now
+    # what the course file would contain right now; None for read-only roles (IQAC), who
+    # see only the latest approved/released version
+    live: CompletenessReport | None
     links: dict[str, str | None]  # ids the checklist's fix links need
     current: CourseFileOut | None
     can_create: bool
@@ -294,7 +296,8 @@ async def _file_out(ctx: Ctx, f: dict[str, Any]) -> CourseFileOut:
     approvals = await fetch_all(
         ctx.conn,
         "select a.to_state::text as to_state, a.comment, a.created_at, "
-        "coalesce(nullif(p.full_name, ''), p.email) as actor_name from app.approvals a "
+        "coalesce(a.actor_name, nullif(p.full_name, ''), p.email) as actor_name "
+        "from app.approvals a "
         "left join app.profiles p on p.id = a.actor_id "
         "where a.entity_type = 'course_file' and a.entity_id = %s order by a.created_at",
         (f["id"],),
@@ -328,7 +331,30 @@ def _content_resource(o: dict[str, Any]) -> Resource:
 @router.get("/offerings/{offering_id}/course-file", response_model=CourseFileView)
 async def get_course_file(offering_id: UUID, ctx: Ctx) -> CourseFileView:
     offering = await _offering(ctx, offering_id)
-    authorize(ctx.user, Action.READ, _content_resource(offering))
+    if not is_allowed(ctx.user, Action.READ, _content_resource(offering)):
+        # IQAC: no drafts and no live checklist; only the latest approved/released version
+        final = await fetch_one(
+            ctx.conn,
+            "select id from app.course_files where offering_id = %s "
+            "and status in ('approved', 'released') order by version desc limit 1",
+            (offering_id,),
+        )
+        f = await _course_file(ctx, final["id"]) if final else None
+        if f is None:
+            authorize(ctx.user, Action.READ, _content_resource(offering))  # 403 as before
+            raise not_found()  # pragma: no cover - authorize raised
+        authorize(ctx.user, Action.READ, _file_resource(f))
+        return CourseFileView(
+            offering_id=offering_id,
+            course_code=offering["code"],
+            course_title=offering["title"],
+            academic_year=offering["academic_year"],
+            section=offering["section"],
+            live=None,
+            links={},
+            current=await _file_out(ctx, f),
+            can_create=False,
+        )
     inputs, parts = await _gather(ctx, offering)
     latest = await fetch_one(
         ctx.conn,

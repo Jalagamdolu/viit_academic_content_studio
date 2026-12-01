@@ -93,18 +93,22 @@ export function CourseFilePage() {
       </div>
       {[create.error, act.error].map((e, k) => (e ? <ErrorNotice key={k} error={e} /> : null))}
 
-      <div className="space-y-2 rounded-md border border-border p-3">
-        <h2 className="font-medium">
-          Checklist (now){' '}
-          {v.live.complete ? <Badge variant="success">ready</Badge> : <Badge variant="warning">not ready</Badge>}
-        </h2>
-        <Checklist report={v.live} view={v} />
-        {v.can_create && (
-          <Button size="sm" onClick={() => create.mutate()} disabled={create.isPending}>
-            {cf ? 'Start a new version' : 'Create course file'}
-          </Button>
-        )}
-      </div>
+      {v.live ? (
+        <div className="space-y-2 rounded-md border border-border p-3">
+          <h2 className="font-medium">
+            Checklist (now){' '}
+            {v.live.complete ? <Badge variant="success">ready</Badge> : <Badge variant="warning">not ready</Badge>}
+          </h2>
+          <Checklist report={v.live} view={v} />
+          {v.can_create && (
+            <Button size="sm" onClick={() => create.mutate()} disabled={create.isPending}>
+              {cf ? 'Start a new version' : 'Create course file'}
+            </Button>
+          )}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">Read-only: the latest approved or released version.</p>
+      )}
 
       {cf && (
         <div className="space-y-3 rounded-md border border-border p-3">
@@ -120,7 +124,7 @@ export function CourseFilePage() {
                 </Button>
               )}
               {cf.can_submit && (
-                <Button size="sm" disabled={act.isPending || !v.live.complete} onClick={() => act.mutate({ id: cf.id, action: 'submit' })}>
+                <Button size="sm" disabled={act.isPending || !v.live?.complete} onClick={() => act.mutate({ id: cf.id, action: 'submit' })}>
                   Submit for approval
                 </Button>
               )}
