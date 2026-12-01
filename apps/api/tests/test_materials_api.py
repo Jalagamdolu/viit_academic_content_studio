@@ -323,6 +323,14 @@ def test_materials_end_to_end(db_client: TestClient, cleanup_queue: None, drive_
         db_client, "faculty_a", "PUT", f"/lecture-materials/{material_id}", json={"content": good}
     ).json()["report"]["passed"]
 
+    def lecture_section() -> str:
+        view = call(db_client, "faculty_a", "GET", f"/offerings/{OFFERING_A}/course-file").json()
+        return str(
+            next(s["state"] for s in view["live"]["sections"] if s["key"] == "lecture_material")
+        )
+
+    assert lecture_section() == "pending"  # a draft exists, nothing approved yet
+
     # submit -> SoD -> approve (render) -> release (Drive + Form + email with links only)
     assert (
         call(db_client, "faculty_a", "POST", f"/lecture-materials/{material_id}/submit").status_code
@@ -338,6 +346,7 @@ def test_materials_end_to_end(db_client: TestClient, cleanup_queue: None, drive_
         call(db_client, "hod_cse", "POST", f"/lecture-materials/{material_id}/approve").status_code
         == 200
     )
+    assert lecture_section() == "done"  # the course file checklist counts approved lectures
     ((render_ex, version),) = queued("viit:render_output", material_id)
     assert (
         run_worker(

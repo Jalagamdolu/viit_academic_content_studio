@@ -21,7 +21,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-RULES_VERSION = "course-file-rules-v1"
+RULES_VERSION = "course-file-rules-v2"
 
 State = Literal["done", "pending", "missing"]
 Source = Literal[
@@ -32,6 +32,7 @@ Source = Literal[
     "lesson_plan",
     "timetable",
     "resources",
+    "lecture_material",
     "sealed",
     "manual",
 ]
@@ -53,6 +54,7 @@ SECTIONS: tuple[SectionSpec, ...] = (
     SectionSpec("timetable", "Timetable", "timetable"),
     SectionSpec("lesson_plan", "Lesson plan", "lesson_plan"),
     SectionSpec("resources", "Resources", "resources", required=False),
+    SectionSpec("lecture_material", "Lecture material", "lecture_material", required=False),
     SectionSpec("question_papers", "Question papers", "sealed", required=False),
     SectionSpec("assignments", "Assignments", "manual", required=False),
     SectionSpec("attainment", "CO attainment", "manual", required=False),
@@ -69,6 +71,8 @@ class CourseFileInputs(BaseModel):
     lesson_plan_status: str | None = None  # best plan of the locked syllabus
     timetable_slots: int = 0
     resource_list_status: str | None = None  # best resource list of the syllabus
+    lectures_final: int = 0  # lecture materials approved or released
+    lectures_in_progress: int = 0  # lecture materials not final yet
 
 
 class SectionResult(BaseModel):
@@ -131,6 +135,14 @@ def _state(spec: SectionSpec, x: CourseFileInputs) -> tuple[State, str]:
             if x.resource_list_status:
                 return "pending", f"Resource list is {x.resource_list_status.replace('_', ' ')}."
             return "missing", "No resource list yet."
+        case "lecture_material":
+            if x.lectures_final:
+                n = x.lectures_final
+                return "done", f"{n} lecture{'s' if n != 1 else ''} approved or released."
+            if x.lectures_in_progress:
+                n = x.lectures_in_progress
+                return "pending", f"{n} lecture{'s' if n != 1 else ''} not approved yet."
+            return "missing", "No lecture material yet."
         case "sealed":
             return (
                 "pending",

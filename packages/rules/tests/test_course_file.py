@@ -28,6 +28,7 @@ def test_everything_final_is_complete_and_later_modules_pending() -> None:
         "timetable": "done",
         "lesson_plan": "done",
         "resources": "missing",
+        "lecture_material": "missing",
         "question_papers": "pending",
         "assignments": "pending",
         "attainment": "pending",
@@ -65,3 +66,22 @@ def test_each_section_state(change: dict[str, object], key: str, state: str) -> 
     assert states(inputs)[key] == state
     # a required section that is not done blocks completeness; done keeps it complete
     assert report.complete is (state == "done")
+
+
+@pytest.mark.parametrize(
+    ("change", "state", "reason"),
+    [
+        ({}, "missing", "No lecture material yet."),
+        ({"lectures_in_progress": 2}, "pending", "2 lectures not approved yet."),
+        (
+            {"lectures_final": 1, "lectures_in_progress": 3},
+            "done",
+            "1 lecture approved or released.",
+        ),
+    ],
+)
+def test_lecture_material_is_optional(change: dict[str, object], state: str, reason: str) -> None:
+    report = check_completeness(READY.model_copy(update=change))
+    section = next(s for s in report.sections if s.key == "lecture_material")
+    assert (section.state, section.reason, section.required) == (state, reason, False)
+    assert report.complete
