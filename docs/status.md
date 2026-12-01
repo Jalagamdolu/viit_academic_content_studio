@@ -31,8 +31,13 @@ Every module has the same approval flow: faculty edit, HoD approves, and no one 
   - Google Drive, Sheets and Forms with a service account.
   - YouTube and OpenAlex search (no keys yet).
   - LangSmith upload.
-  - The lesson plan on gemini-3.6-flash for a side-by-side with Flash-Lite. The quota guard
-    held it until the 13:30 IST reset.
+- **Lesson plan, 3.6-flash vs Flash-Lite (1 Dec, 13:32 IST, synthetic TST101):** both give 57
+  sessions, 45 teaching, all filled, all 5 COs, 0 errors, 0 warnings. 3.6-flash cited
+  references in 45/45 sessions (Flash-Lite 44) and used one more method (flipped classroom);
+  Flash-Lite named a topic in 37 objectives against 34. No quality reason to prefer 3.6-flash
+  for lesson plans; Flash-Lite is good enough as the fallback.
+- **Final end-to-end run (1 Dec, new offering TST102 B):** all 10 steps passed in the browser.
+  Screenshots are in `C:\Users\jalag\Downloads\final_run\`.
 
 ## What runs on free tiers today
 - Gemini free key: a chain of 3.6-flash, 3.8-flash and two Flash-Lite models, synthetic data only.
