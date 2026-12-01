@@ -61,7 +61,7 @@ strict = true
 mypy_path = [
     "apps/api/src", "apps/worker/src",
     "packages/core/src", "packages/schemas/src", "packages/rules/src",
-    "packages/llm/src", "packages/documents/src",
+    "packages/llm/src", "packages/documents/src", "evals",
 ]
 files = ["apps/api", "apps/worker", "packages", "evals"]
 exclude = ["/build/"]

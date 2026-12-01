@@ -1,6 +1,6 @@
 """Lesson plan drafting eval on the SYNTHETIC syllabi (same prompt and rules as the graph).
 
-    RUN_LIVE_GEMINI=1 uv run python evals/run_lesson_plan_eval.py      # real Gemini
+    RUN_LIVE_GEMINI=1 uv run python evals/run_lesson_plan_eval.py [--langsmith]  # real Gemini
     uv run python evals/run_lesson_plan_eval.py --fake                  # self-check, no key
 
 For each synthetic syllabus: allocate sessions on a synthetic term (4 theory slots a week,
@@ -246,6 +246,7 @@ async def main_async(args: argparse.Namespace) -> int:
         f"{'case':<12} {'sessions':>8} {'buffers':>8} {'1st-try ok':>11} {'rounds':>7} {'final':>7} "
         f"{'calls':>6} {'tokens':>8} {'cost':>8}"
     )
+    rows: list[tuple[str, dict[str, Any]]] = []
     for case in sorted(p for p in DATASET.iterdir() if (p / "labels.json").is_file()):
         store = InMemoryCallStore()
         client = LlmClient(transport=transport, store=store, run_token_budget=10_000_000)
@@ -261,6 +262,15 @@ async def main_async(args: argparse.Namespace) -> int:
             f"{r['name']:<12} {r['sessions']:>8} {r['buffers']:>8} {r['first_try']:>10.0%} {r['rounds']:>7} "
             f"{'pass' if r['passed'] else 'FAIL':>7} {len(store.rows):>6} {tokens:>8} ${cost:>7.4f}"
         )
+        rows.append((r["name"], {k: r[k] for k in ("first_try", "rounds", "passed", "errors")}))
+    if args.langsmith and not args.fake:
+        from common import upload
+
+        upload(
+            "viit-lesson-plan-synthetic",
+            f"{LESSON_PLAN_UNIT_V1.name}/{LESSON_PLAN_UNIT_V1.version}",
+            rows,
+        )
     return 0
 
 
@@ -269,6 +279,7 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--fake", action="store_true")
+    parser.add_argument("--langsmith", action="store_true", help="upload metrics to LangSmith")
     parser.add_argument("--thinking", default=None, help="override the lesson plan thinking level")
     args = parser.parse_args()
     if sys.platform == "win32":

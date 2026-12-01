@@ -43,8 +43,9 @@ LINES = [
 ]
 
 
-def text_pdf(lines: list[str], pages: int = 2) -> bytes:
-    """A small PDF with a real text layer (Helvetica), written by hand."""
+def text_pdf(lines: list[str], pages: int = 2, salt: str = "") -> bytes:
+    """A small PDF with a real text layer (Helvetica), written by hand. `salt` goes in a
+    comment so each run uploads a new file (uploads are de-duplicated by hash)."""
     objects: list[bytes] = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"",  # pages, filled below
@@ -69,7 +70,7 @@ def text_pdf(lines: list[str], pages: int = 2) -> bytes:
         b" ".join(b"%d 0 R" % k for k in kids),
         len(kids),
     )
-    out = bytearray(b"%PDF-1.4\n")
+    out = bytearray(b"%PDF-1.4\n%" + salt.encode() + b"\n")
     offsets = []
     for n, body in enumerate(objects, start=1):
         offsets.append(len(out))
@@ -221,7 +222,9 @@ def test_materials_end_to_end(db_client: TestClient, cleanup_queue: None, drive_
     assert upload(db_client, text_pdf([f"Run {tag}.", *LINES]), "again.pdf").status_code == 409
 
     # a PDF without a text layer is not silently "ready"
-    blank_status, blank_id = ingest(db_client, text_pdf([], pages=1), f"scan-{tag}.pdf", drive_root)
+    blank_status, blank_id = ingest(
+        db_client, text_pdf([], pages=1, salt=tag), f"scan-{tag}.pdf", drive_root
+    )
     assert blank_status == "needs_attention"
     view = call(db_client, "faculty_a", "GET", f"/offerings/{OFFERING_A}/materials").json()
     assert next(s for s in view["sources"] if s["id"] == blank_id)["status"] == "no_text"
