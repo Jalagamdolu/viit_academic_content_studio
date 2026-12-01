@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -51,6 +51,7 @@ class CallStore(Protocol):
     async def tokens_used(self, workflow_id: UUID) -> int: ...
     async def record(self, call: LlmCallRecord) -> int: ...
     async def quota_exhausted_models(self, since: datetime, until: datetime) -> set[str]: ...
+    async def claim_probe(self, model: str, now: datetime, every: timedelta) -> bool: ...
 
 
 class PostgresCallStore:
@@ -123,16 +124,38 @@ class PostgresCallStore:
         return int(row[0])
 
     async def quota_exhausted_models(self, since: datetime, until: datetime) -> set[str]:
-        """Models that answered a daily-quota 429 in [since, until] (any workflow/process)."""
+        """Models whose latest daily-quota 429 in [since, until] (any workflow/process) is newer
+        than their latest successful call: a successful probe unblocks the model for all."""
         async with self._pool.connection() as conn:
             cur = await conn.execute(
-                "select distinct model from ops.llm_calls "
-                "where error_code = 'LLM_QUOTA_EXHAUSTED' and created_at >= %s "
-                "and created_at <= %s",
+                "select model from ops.llm_calls where created_at >= %s and created_at <= %s "
+                "group by model having max(created_at) filter (where error_code = "
+                "'LLM_QUOTA_EXHAUSTED') > coalesce(max(created_at) filter (where schema_valid), "
+                "'-infinity')",
                 (since, until),
             )
             rows = await cur.fetchall()
         return {str(r[0]) for r in rows}
+
+    async def claim_probe(self, model: str, now: datetime, every: timedelta) -> bool:
+        """At most one probe per model per `every`, across all workers: an advisory lock
+        serialises the check, and the claim is a row in ops.llm_calls (node quota_probe)."""
+        async with self._pool.connection() as conn, conn.transaction():
+            await conn.execute(
+                "select pg_advisory_xact_lock(hashtext('viit_quota_probe:' || %s))", (model,)
+            )
+            cur = await conn.execute(
+                "insert into ops.llm_calls (node, item_key, attempt, model, prompt_name, "
+                "prompt_version, error_code, schema_valid, created_at) "
+                "select 'quota_probe', '', 1, %s, 'quota_probe', 'v1', 'LLM_QUOTA_PROBE', "
+                "false, %s "
+                "where not exists (select 1 from ops.llm_calls where model = %s "
+                "and created_at > %s and created_at <= %s "
+                "and (error_code = 'LLM_QUOTA_EXHAUSTED' or node = 'quota_probe')) returning id",
+                (model, now, model, now - every, now),
+            )
+            row = await cur.fetchone()
+        return row is not None
 
 
 @dataclass
@@ -168,9 +191,34 @@ class InMemoryCallStore:
         return len(self.rows)
 
     async def quota_exhausted_models(self, since: datetime, until: datetime) -> set[str]:
-        return {
-            r.model
+        last_error: dict[str, datetime] = {}
+        last_ok: dict[str, datetime] = {}
+        for r in self.rows:
+            at = r.created_at or until
+            if not since <= at <= until:
+                continue
+            if r.error_code == "LLM_QUOTA_EXHAUSTED":
+                last_error[r.model] = max(at, last_error.get(r.model, at))
+            elif r.schema_valid:
+                last_ok[r.model] = max(at, last_ok.get(r.model, at))
+        return {m for m, t in last_error.items() if m not in last_ok or t > last_ok[m]}
+
+    async def claim_probe(self, model: str, now: datetime, every: timedelta) -> bool:
+        # no await between the check and the append: atomic for every task on this loop
+        recent = any(
+            r.model == model
+            and (r.error_code == "LLM_QUOTA_EXHAUSTED" or r.node == "quota_probe")
+            and r.created_at is not None
+            and now - every < r.created_at <= now
             for r in self.rows
-            if r.error_code == "LLM_QUOTA_EXHAUSTED"
-            and (r.created_at is None or since <= r.created_at <= until)
-        }
+        )
+        if recent:
+            return False
+        self.rows.append(
+            LlmCallRecord(
+                workflow_id=None, node="quota_probe", item_key="", attempt=1, model=model,
+                prompt_name="quota_probe", prompt_version="v1", error_code="LLM_QUOTA_PROBE",
+                created_at=now,
+            )
+        )  # fmt: skip
+        return True

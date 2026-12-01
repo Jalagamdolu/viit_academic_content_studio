@@ -182,7 +182,7 @@ async def main(args: argparse.Namespace) -> int:
         settings = live_settings()
     rows = []
     for name, spec in blueprints():
-        client, store = new_client(transport)
+        client, store = new_client(transport, shared=not args.fake)
         rows.append((name, {**await one(client, settings, spec), **usage(store)}))
     print_table(
         f"Question paper eval - {QUESTION_PAPER_SLOTS_V1.name}/{QUESTION_PAPER_SLOTS_V1.version} "

@@ -90,8 +90,18 @@ def daily_quota_id(details: Any) -> str | None:
     return None
 
 
+_NETWORK_ERRORS = {"NetworkError", "TransportError", "RemoteProtocolError", "ProtocolError"}
+
+
 def _is_timeout(exc: BaseException) -> bool:
-    return isinstance(exc, TimeoutError) or "Timeout" in type(exc).__name__
+    """Timeouts AND dropped connections (connection reset, read/connect errors from the
+    SDK's HTTP client): both are transient and retried like a 5xx."""
+    if isinstance(exc, TimeoutError | ConnectionError) or "Timeout" in type(exc).__name__:
+        return True
+    return any(
+        cls.__name__ in _NETWORK_ERRORS and cls.__module__.startswith(("httpx", "httpcore"))
+        for cls in type(exc).__mro__
+    )
 
 
 class GoogleGenAITransport:

@@ -34,3 +34,9 @@ class LectureMaterialV1(BaseModel):
     notes: list[NoteSection] = []
     slides: list[Slide] = []
     quiz: list[QuizQuestion] = []
+
+
+class QuizFixV1(BaseModel):
+    """Response schema for `lecture_quiz_fix/v1`: replacement questions only."""
+
+    questions: list[QuizQuestion] = []

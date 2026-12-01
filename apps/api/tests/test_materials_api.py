@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -20,6 +21,7 @@ from viit_core.db import create_pool
 from viit_llm.llm import LlmClient
 from viit_llm.store import PostgresCallStore
 from viit_llm.transport import FakeEmbedder, FilePart, TransportResult, Usage
+from viit_schemas.llm.lecture_material import QuizFixV1
 from viit_worker.delivery.alerts import MemoryMailer
 from viit_worker.delivery.drive import LocalDriveClient
 from viit_worker.delivery.forms import LocalFormsClient
@@ -86,24 +88,40 @@ def text_pdf(lines: list[str], pages: int = 2, salt: str = "") -> bytes:
     return bytes(out)
 
 
-def quiz(n: int, cite: str = "S1") -> list[dict[str, Any]]:
-    return [
-        {
-            "question": f"Which statement about operation {i} is right?",
-            "options": [f"choice {i}a", f"choice {i}b", f"choice {i}c", f"choice {i}d"],
-            "answer_index": i % 4,
-            "explanation": "See the excerpt.",
-            "cites": [cite],
-        }
-        for i in range(n)
-    ]
+GROUNDED = "adds an element on top"  # words from the PDF's push sentence
+
+
+def excerpt_keys(prompt: str) -> dict[str, str]:
+    block = prompt.split("<<<COURSE_EXCERPTS_BEGIN>>>")[1].split("<<<COURSE_EXCERPTS_END>>>")[0]
+    parts = re.split(r"^\[(S\d+)\] .*$", block, flags=re.M)
+    return {parts[i]: parts[i + 1] for i in range(1, len(parts) - 1, 2)}
+
+
+def quiz(n: int, cite: str, start: int = 0, grounded: bool = True) -> list[dict[str, Any]]:
+    out = []
+    for i in range(start, start + n):
+        options = [f"removes item {i}", f"sorts list {i}", f"reverses queue {i}"]
+        answer = i % 4
+        options.insert(answer, GROUNDED if grounded else f"teleports data {i}")
+        out.append(
+            {
+                "question": f"Which statement about operation {i} is right?",
+                "options": options,
+                "answer_index": answer,
+                "explanation": "See the excerpt.",
+                "cites": [cite],
+            }
+        )
+    return out
 
 
 class MaterialFake:
-    """Round 1: too few questions and a made-up citation; round 2 fixes both."""
+    """Round 1: too few questions + a made-up citation (full redraft). Round 2: one quiz
+    answer is not in its cited passage (only that question is asked again). Round 3: fixed."""
 
     def __init__(self) -> None:
         self.prompts: list[str] = []
+        self.schemas: list[str] = []
 
     async def generate(
         self,
@@ -115,22 +133,24 @@ class MaterialFake:
         thinking_level: str | None = None,
     ) -> TransportResult:
         self.prompts.append(prompt)
+        self.schemas.append(response_schema.__name__)
+        keys = excerpt_keys(prompt)
+        push = next(k for k, t in keys.items() if "adds an element on top" in t)
+        if response_schema is QuizFixV1:
+            body: dict[str, Any] = {"questions": quiz(1, push, start=50)}
+            return TransportResult(text=json.dumps(body), usage=Usage(900, 200, 0))
         first = len(self.prompts) == 1
         content = {
             "notes": [
-                {"heading": "Stacks", "body": "LIFO order; push and pop.", "cites": ["S1"]},
-                {"heading": "Errors", "body": "Underflow on empty pop.", "cites": ["S2"]},
-                {
-                    "heading": "Queues",
-                    "body": "FIFO order.",
-                    "cites": ["S99"] if first else ["S1"],
-                },
+                {"heading": "Stacks", "body": "LIFO order; push and pop.", "cites": [push]},
+                {"heading": "Errors", "body": "Underflow on empty pop.", "cites": [push]},
+                {"heading": "Queues", "body": "FIFO order.", "cites": ["S99"] if first else [push]},
             ],
             "slides": [
-                {"title": f"Slide {i}", "bullets": ["point one", "point two"], "cites": ["S1"]}
+                {"title": f"Slide {i}", "bullets": ["point one", "point two"], "cites": [push]}
                 for i in range(5)
             ],
-            "quiz": quiz(3 if first else 6),
+            "quiz": quiz(3, push) if first else quiz(5, push) + quiz(1, push, 5, grounded=False),
         }
         return TransportResult(text=json.dumps(content), usage=Usage(2000, 800, 0))
 
@@ -256,8 +276,10 @@ def test_materials_end_to_end(db_client: TestClient, cleanup_queue: None, drive_
         mailer,
     )
     assert status == "done"
-    assert len(fake.prompts) == 2  # one repair round with the validator's reasons
-    first, repair = fake.prompts
+    # full redraft (count + made-up citation), then only the unsupported question re-asked
+    assert fake.schemas == ["LectureMaterialV1", "LectureMaterialV1", "QuizFixV1"]
+    first, repair, fix = fake.prompts
+    assert "Write exactly 1 new" in fix and "not supported by the cited passage" in fix
     assert "push operation adds an element" in first  # retrieved from the PDF
     assert first.count("<<<COURSE_EXCERPTS_END>>>") == 1  # the PDF text could not close it
     assert "S99" in repair and "The quiz needs" in repair

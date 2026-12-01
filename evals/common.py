@@ -16,13 +16,15 @@ import os
 import re
 import sys
 from collections.abc import Callable, Coroutine
+from dataclasses import replace
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from viit_core.config import Settings, load_settings
 from viit_llm.groq import GroqTransport, RoutingTransport
 from viit_llm.llm import LlmClient
-from viit_llm.store import InMemoryCallStore
+from viit_llm.store import InMemoryCallStore, LlmCallRecord
 from viit_llm.transport import GoogleGenAITransport
 
 Metrics = dict[str, float | int | bool]
@@ -79,8 +81,59 @@ def live_settings() -> Settings:
     return load_settings()
 
 
-def new_client(transport: Any, embedder: Any = None) -> tuple[LlmClient, InMemoryCallStore]:
-    store = InMemoryCallStore()
+class SharedGuardStore(InMemoryCallStore):
+    """Live evals use the SAME quota guard as the workers: quota errors, probes and successes
+    go to the dev database's ops.llm_calls (workflow_id null, no response text), so an eval
+    neither burns a used-up model nor hides a quota error from the worker. Rows stay in memory
+    too, for the eval's own metrics."""
+
+    def __init__(self, url: str) -> None:
+        super().__init__()
+        from psycopg_pool import AsyncConnectionPool
+
+        self._pool = AsyncConnectionPool(url, min_size=1, max_size=2, open=False)
+        self._opened = False
+        self._pg: Any = None
+
+    async def _db(self) -> Any:
+        if not self._opened:
+            from viit_llm.store import PostgresCallStore
+
+            await self._pool.open()
+            self._pg = PostgresCallStore(self._pool)
+            self._opened = True
+        return self._pg
+
+    async def record(self, call: LlmCallRecord) -> int:
+        n = await super().record(call)
+        await (await self._db()).record(replace(call, workflow_id=None, response=None))
+        return n
+
+    async def quota_exhausted_models(self, since: datetime, until: datetime) -> set[str]:
+        result: set[str] = await (await self._db()).quota_exhausted_models(since, until)
+        return result
+
+    async def claim_probe(self, model: str, now: datetime, every: timedelta) -> bool:
+        claimed: bool = await (await self._db()).claim_probe(model, now, every)
+        return claimed
+
+    async def close(self) -> None:
+        if self._opened:
+            await self._pool.close()
+
+
+def new_client(
+    transport: Any, embedder: Any = None, *, shared: bool = False
+) -> tuple[LlmClient, InMemoryCallStore]:
+    """`shared=True` (live runs): the quota guard reads and writes the dev ops.llm_calls."""
+    store: InMemoryCallStore = InMemoryCallStore()
+    if shared:
+        load_env()
+        url = os.environ.get("WORKER_DATABASE_URL", "").replace("host.docker.internal", "127.0.0.1")
+        if url:
+            store = SharedGuardStore(url)
+        else:
+            print("WORKER_DATABASE_URL not set: quota guard is local to this eval", file=sys.stderr)
     return (
         LlmClient(transport=transport, store=store, run_token_budget=10_000_000, embedder=embedder),
         store,

@@ -10,7 +10,7 @@ TODO(VIIT) #46: VIIT's expectations for notes length, slides per lecture and qui
 from __future__ import annotations
 
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 
 from viit_schemas.llm.lecture_material import LectureMaterialV1
 from viit_schemas.syllabus import Severity, ValidationIssue, ValidationReport
@@ -29,7 +29,91 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
-def check_material(content: LectureMaterialV1, source_keys: Collection[str]) -> ValidationReport:
+_STOP = frozenset(
+    [
+        "the",
+        "and",
+        "for",
+        "with",
+        "from",
+        "that",
+        "this",
+        "which",
+        "into",
+        "onto",
+        "than",
+        "then",
+        "there",
+        "their",
+        "they",
+        "them",
+        "its",
+        "are",
+        "was",
+        "were",
+        "has",
+        "have",
+        "had",
+        "not",
+        "but",
+        "all",
+        "any",
+        "each",
+        "per",
+        "can",
+        "may",
+        "will",
+        "one",
+        "two",
+        "also",
+        "only",
+        "more",
+        "most",
+        "when",
+        "what",
+        "how",
+        "why",
+        "who",
+        "whom",
+        "over",
+        "under",
+        "about",
+        "between",
+    ]
+)
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def answer_supported(answer: str, cited: str) -> bool:
+    """Is the answer key backed by the cited passage? The whole answer appears in it, or every
+    content word of the answer does (light stemming: "operations" matches "operation")."""
+    a, c = _norm(answer), _norm(cited)
+    if not a or not c:
+        return False
+    if f" {a} " in f" {c} ":
+        return True
+    terms = [w for w in _words(answer) if len(w) >= 3 and w not in _STOP]
+    if not terms:
+        return False
+    cited_words = set(_words(cited))
+
+    def hit(t: str) -> bool:
+        stem = t[: max(4, len(t) - 2)] if len(t) > 5 else t
+        return any(w.startswith(stem) or (t.startswith(w) and len(w) >= 4) for w in cited_words)
+
+    return all(hit(t) for t in terms)
+
+
+def check_material(
+    content: LectureMaterialV1,
+    source_keys: Collection[str],
+    source_texts: Mapping[str, str] | None = None,
+) -> ValidationReport:
+    """`source_texts` (key -> passage text): when given, every quiz answer must be supported by
+    the passages its question cites (UNGROUNDED_ANSWER, an error)."""
     issues: list[ValidationIssue] = []
     keys = set(source_keys)
 
@@ -95,6 +179,15 @@ def check_material(content: LectureMaterialV1, source_keys: Collection[str]) -> 
         if not 0 <= q.answer_index < len(q.options):
             add("ANSWER", f"{label} has no valid answer.", path)
         cites(path, label, q.cites)
+        if source_texts is not None and 0 <= q.answer_index < len(q.options):
+            cited = " ".join(source_texts.get(k, "") for k in q.cites)
+            if not answer_supported(q.options[q.answer_index], cited):
+                add(
+                    "UNGROUNDED_ANSWER",
+                    f"{label}: the answer is not supported by the cited passage "
+                    f"({', '.join(q.cites) or 'none cited'}).",
+                    path,
+                )
         key = _norm(q.question)
         if key and key in seen:
             add("DUPLICATE_QUESTION", f"{label} repeats question {seen[key] + 1}.", path)

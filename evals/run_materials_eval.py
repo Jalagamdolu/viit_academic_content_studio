@@ -32,11 +32,19 @@ from common import (
     usage,
 )
 from viit_core.config import Settings
-from viit_llm.prompts import LECTURE_MATERIAL_V1
+from viit_llm.prompts import LECTURE_MATERIAL_V1, LECTURE_QUIZ_FIX_V1
 from viit_llm.transport import FakeEmbedder, TransportResult, Usage
-from viit_rules.materials import check_material, chunk_text
-from viit_schemas.llm.lecture_material import LectureMaterialV1
-from viit_worker.workflows.lecture_material import TOP_K, excerpts_block
+from viit_rules.materials import answer_supported, chunk_text
+from viit_schemas.llm.lecture_material import LectureMaterialV1, QuizFixV1
+from viit_worker.workflows.lecture_material import (
+    MAX_REPAIR_ROUNDS,
+    TOP_K,
+    apply_quiz_fix,
+    material_inputs,
+    quiz_fix_inputs,
+    review_material,
+    source_texts,
+)
 
 SECTIONS = {
     "stacks": (
@@ -58,7 +66,6 @@ SECTIONS = {
     ),
 }
 CASES = [("stacks", "stack push and pop operations"), ("queues", "queue enqueue and dequeue")]
-MAX_REPAIR_ROUNDS = 2
 
 
 def corpus() -> list[tuple[str, int, str]]:
@@ -86,8 +93,9 @@ class FakeMaterial:
         response_schema: Any,
         thinking_level: str | None = None,
     ) -> TransportResult:
-        keys = re.findall(r"^\[(S\d+)\]", prompt, re.M)
-        first = keys[0] if keys else "S1"
+        keys = re.findall(r"^\[(S\d+)\] .*\n(.+)$", prompt, re.M)
+        first, passage = keys[0] if keys else ("S1", "push pop")
+        answer = " ".join(passage.split()[:3])
         body = {
             "notes": [
                 {"heading": f"Part {i}", "body": "Explained from the excerpts.", "cites": [first]}
@@ -100,8 +108,8 @@ class FakeMaterial:
             "quiz": [
                 {
                     "question": f"Question {i}?",
-                    "options": ["push", "pop", "peek", "queue"],
-                    "answer_index": i % 3,
+                    "options": [answer, f"wrong {i}a", f"wrong {i}b", f"wrong {i}c"],
+                    "answer_index": 0,
                     "explanation": "From the text.",
                     "cites": [first],
                 }
@@ -139,63 +147,60 @@ async def one(client: Any, settings: Settings, section: str, topic: str) -> Metr
         }
         for n, i in enumerate(ranked)
     ]
-    texts = {s["key"]: s["text"] for s in sources}
+    texts = source_texts(sources)
+    ctx = {
+        "course_title": "TST101 Data Structures (Synthetic)",
+        "unit": "(not tied to one unit)",
+        "course_outcomes": "CO1: Implement list-based data structures.",
+    }
     task = settings.llm_task("notes")
+    common: dict[str, Any] = {
+        "model": task.model, "chain": task.chain, "thinking_level": task.thinking_level,
+        "workflow_id": workflow,
+    }  # fmt: skip
     notes: list[str] = []
-    rounds, first, report, content = 0, False, None, None
+    redo: list[int] | None = None
+    rounds, first, fixes = 0, False, 0
+    content: LectureMaterialV1 | None = None
     for attempt in range(1, MAX_REPAIR_ROUNDS + 2):
-        result = await client.generate(
-            LECTURE_MATERIAL_V1,
-            {
-                "course_title": "TST101 Data Structures (Synthetic)",
-                "unit": "(not tied to one unit)",
-                "topic": topic,
-                "course_outcomes": "CO1: Implement list-based data structures.",
-                "excerpts": excerpts_block(sources, texts),
-                "counts": "3-6 sections; the quiz has 5-10 questions.",
-                "repair_notes": (
-                    "\nThe previous draft had these problems; fix them:\n"
-                    + "\n".join(f"- {m}" for m in notes)
-                )
-                if notes
-                else "",
-            },
-            LectureMaterialV1,
-            model=task.model,
-            chain=task.chain,
-            thinking_level=task.thinking_level,
-            workflow_id=workflow,
-            node="eval_material",
-            item_key="all",
-            attempt=attempt,
-        )
-        content = result.value
-        report = check_material(content, list(texts))
+        if redo and content is not None:  # only the unsupported quiz questions (as the worker)
+            fixes += len(redo)
+            fix = await client.generate(
+                LECTURE_QUIZ_FIX_V1, quiz_fix_inputs(ctx, topic, sources, content, redo, notes),
+                QuizFixV1, node="eval_fix", item_key=",".join(map(str, redo)), attempt=attempt,
+                **common,
+            )  # fmt: skip
+            content = apply_quiz_fix(content, redo, fix.value)
+        else:
+            result = await client.generate(
+                LECTURE_MATERIAL_V1, material_inputs(ctx, topic, sources, notes),
+                LectureMaterialV1, node="eval_material", item_key="all", attempt=attempt,
+                **common,
+            )  # fmt: skip
+            content = result.value
+        report, redo, notes = review_material(content, sources)
         if attempt == 1:
             first = report.passed
             if not first:  # check codes only
-                print(
-                    f"{section} first try:",
-                    ", ".join(sorted(i.code for i in report.errors)),
-                    file=sys.stderr,
-                )
+                print(f"{section} first try:", ", ".join(sorted(i.code for i in report.errors)),
+                      file=sys.stderr)  # fmt: skip
         if report.passed or attempt > MAX_REPAIR_ROUNDS:
             break
         rounds += 1
-        notes = [i.message for i in report.errors]
-    assert content is not None and report is not None
-    grounded = 0
-    for q in content.quiz:
-        answer = q.options[q.answer_index] if 0 <= q.answer_index < len(q.options) else ""
-        words = [w for w in re.findall(r"[a-z]{4,}", answer.lower())]
-        cited = " ".join(texts.get(k, "") for k in q.cites).lower()
-        grounded += bool(words) and all(w in cited for w in words)
+    assert content is not None
+    supported = sum(
+        0 <= q.answer_index < len(q.options)
+        and answer_supported(q.options[q.answer_index], " ".join(texts.get(k, "") for k in q.cites))
+        for q in content.quiz
+    )
+    grounded = round(supported / max(len(content.quiz), 1), 2)
     return {
         "first_try": first,
         "rounds": rounds,
-        "passed": report.passed,
+        "quiz_reasked": fixes,
+        "passed": report.passed and grounded == 1.0,  # every answer in its cited passage
         "retrieval_hit": any(s["section"] == section for s in sources[:3]),
-        "grounded": round(grounded / max(len(content.quiz), 1), 2),
+        "grounded": grounded,
         "quiz": len(content.quiz),
     }
 
@@ -216,7 +221,7 @@ async def main(args: argparse.Namespace) -> int:
         embedder, settings = None, live_settings()
     rows = []
     for section, topic in CASES:
-        client, store = new_client(transport, embedder)
+        client, store = new_client(transport, embedder, shared=not args.fake)
         rows.append((section, {**await one(client, settings, section, topic), **usage(store)}))
     print_table(
         f"Lecture material eval - {LECTURE_MATERIAL_V1.name}/{LECTURE_MATERIAL_V1.version}", rows

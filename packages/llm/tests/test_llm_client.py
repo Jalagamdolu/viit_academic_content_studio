@@ -262,3 +262,13 @@ def test_go_ahead_false_sends_and_records_nothing() -> None:
     assert err.value.code == "LLM_SKIPPED"
     assert transport.calls == [] and store.rows == []  # not sent, so not logged or billed
     assert run(client, go_ahead=lambda: True).value.units == ["Arrays", "Lists"]
+
+
+def test_dropped_connections_are_transient() -> None:
+    import httpx
+    from viit_llm.transport import _is_timeout
+
+    assert _is_timeout(httpx.ReadError("connection reset"))
+    assert _is_timeout(httpx.ConnectError("refused"))
+    assert _is_timeout(ConnectionResetError())
+    assert not _is_timeout(ValueError("bad"))

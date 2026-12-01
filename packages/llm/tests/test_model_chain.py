@@ -100,7 +100,7 @@ def test_an_exhausted_model_is_skipped_by_later_calls_until_the_reset() -> None:
 
 
 def test_exhaustion_is_read_back_from_ops_llm_calls() -> None:
-    """Another process (or a restart) already used up 3.6 today: no request is spent on it."""
+    """Another process used up 3.6 30 min ago: no request is spent on it (no probe yet)."""
     now = datetime(2026, 11, 30, 10, 0, tzinfo=UTC)
     store = InMemoryCallStore()
 
@@ -117,7 +117,7 @@ def test_exhaustion_is_read_back_from_ops_llm_calls() -> None:
             created_at=at,
         )
 
-    store.rows.append(quota_row("gemini-3.6-flash", now - timedelta(hours=1)))
+    store.rows.append(quota_row("gemini-3.6-flash", now - timedelta(minutes=30)))
     store.rows.append(quota_row("gemini-3.8-flash", now - timedelta(days=1)))  # before reset
     client, transport, _, _ = make([OK], store=store, clock=Clock(now))
     call(client)
@@ -176,3 +176,108 @@ def test_chain_from_settings() -> None:
     default = Settings().llm_task("extraction")  # no chain set: model + fallback
     assert default.chain == ["gemini-3.8-flash", "gemini-3.6-flash"]
     assert model_chain("a", "a", None) == ["a"]  # de-duplicated
+
+
+# ---------------------------------------------------------------- quota probe (hourly, shared)
+T0 = datetime(2026, 11, 30, 10, 0, tzinfo=UTC)  # 02:00 Pacific
+
+
+def probes(store: InMemoryCallStore) -> int:
+    return sum(1 for r in store.rows if r.node == "quota_probe")
+
+
+def test_probe_success_unblocks_the_model() -> None:
+    client, transport, store, clock = make([QUOTA, OK, OK, OK, OK])
+    call(client)  # 3.6 used up -> 3.8 answers
+    assert models(transport) == CHAIN[:2]
+    clock.now = T0 + timedelta(minutes=30)
+    call(client)  # too early to probe: straight to 3.8
+    assert models(transport)[-1] == CHAIN[1] and probes(store) == 0
+    clock.now = T0 + timedelta(minutes=61)
+    call(client)  # probe: 3.6 answers again
+    assert models(transport)[-1] == CHAIN[0] and probes(store) == 1
+    clock.now = T0 + timedelta(minutes=62)
+    call(client)  # unblocked: no further probe
+    assert models(transport)[-1] == CHAIN[0] and probes(store) == 1
+
+
+def test_probe_failure_keeps_it_blocked_for_another_hour() -> None:
+    client, transport, store, clock = make([QUOTA, OK, QUOTA, OK, OK, QUOTA, OK])
+    call(client)
+    clock.now = T0 + timedelta(minutes=61)
+    call(client)  # probe fails (quota) -> same call falls back to 3.8
+    assert models(transport)[-2:] == CHAIN[:2] and probes(store) == 1
+    clock.now = T0 + timedelta(minutes=100)  # 39 min after the failed probe
+    call(client)
+    assert models(transport)[-1] == CHAIN[1] and probes(store) == 1
+    clock.now = T0 + timedelta(minutes=123)  # 62 min after it: probe again (fails again)
+    call(client)
+    assert models(transport)[-2:] == CHAIN[:2] and probes(store) == 2
+
+
+def test_two_workers_never_probe_together() -> None:
+    store = InMemoryCallStore()
+    a, ta, _, clock_a = make([QUOTA, OK, OK], store=store)
+    call(a)  # worker A sees 3.6 used up
+    b, tb, _, clock_b = make([OK, OK], store=store)
+    clock_a.now = clock_b.now = T0 + timedelta(minutes=61)
+    for t in (ta, tb):  # requests take time: both workers decide before either finishes
+        original = t.generate
+
+        async def slow(*args: Any, _f: Any = original, **kw: Any) -> Any:
+            await asyncio.sleep(0.01)
+            return await _f(*args, **kw)
+
+        t.generate = slow  # type: ignore[method-assign]
+
+    async def both() -> None:  # one event loop, two clients sharing ops.llm_calls
+        await asyncio.gather(
+            *(
+                c.generate(SYLLABUS_EXTRACTION_V1, {}, Answer, model=CHAIN[0], chain=CHAIN,
+                           workflow_id=uuid4(), node="n")
+                for c in (a, b)
+            )
+        )  # fmt: skip
+
+    asyncio.run(both())
+    last = sorted([models(ta)[-1], models(tb)[-1]])
+    assert probes(store) == 1  # exactly one probe claimed
+    assert last == [CHAIN[0], CHAIN[1]]  # the prober got 3.6; the other stayed on 3.8
+
+
+def test_midnight_pacific_still_clears_everything() -> None:
+    client, transport, _, clock = make([QUOTA, OK, OK])
+    call(client)
+    clock.now = T0 + timedelta(hours=23)  # after midnight Pacific (08:00 UTC)
+    call(client)
+    assert models(transport)[-1] == CHAIN[0]
+
+
+def test_parallel_calls_in_one_worker_send_one_probe() -> None:
+    """Regression: units drafted in parallel must not re-block the model mid-probe, and only
+    the probing call may send to it."""
+    client, transport, store, clock = make([QUOTA, OK, OK, OK, OK, OK])
+    call(client)
+    clock.now = T0 + timedelta(minutes=61)
+    original = transport.generate
+
+    async def slow(*args: Any, **kw: Any) -> Any:
+        await asyncio.sleep(0.01)
+        return await original(*args, **kw)
+
+    transport.generate = slow  # type: ignore[method-assign]
+
+    async def three() -> None:
+        await asyncio.gather(
+            *(
+                client.generate(SYLLABUS_EXTRACTION_V1, {}, Answer, model=CHAIN[0], chain=CHAIN,
+                                workflow_id=uuid4(), node="n")
+                for _ in range(3)
+            )
+        )  # fmt: skip
+
+    asyncio.run(three())
+    sent = models(transport)[2:]
+    assert sent.count(CHAIN[0]) == 1 and sent.count(CHAIN[1]) == 2 and probes(store) == 1
+    call(client)  # the probe succeeded: 3.6 is back for every call
+    assert models(transport)[-1] == CHAIN[0]

@@ -142,7 +142,8 @@ async def _material(ctx: Ctx, material_id: UUID) -> dict[str, Any]:
 
 
 def _check(content: LectureMaterialV1, m: dict[str, Any]) -> ValidationReport:
-    return check_material(content, [s["key"] for s in m["sources"]])
+    texts = {s["key"]: s.get("text") or s.get("excerpt") or "" for s in m["sources"]}
+    return check_material(content, [s["key"] for s in m["sources"]], texts)
 
 
 def _out(ctx: Ctx, m: dict[str, Any]) -> MaterialOut:

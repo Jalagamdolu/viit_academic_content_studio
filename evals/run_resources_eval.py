@@ -164,7 +164,7 @@ async def main(args: argparse.Namespace) -> int:
         settings = live_settings()
     rows = []
     for number, (unit, words) in enumerate(UNITS.items(), start=1):
-        client, store = new_client(transport)
+        client, store = new_client(transport, shared=not args.fake)
         rows.append(
             (f"unit {number}", {**await one(client, settings, number, unit, words), **usage(store)})
         )

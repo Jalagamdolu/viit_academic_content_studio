@@ -69,3 +69,24 @@ def test_chunk_text_keeps_pages_and_overlaps() -> None:
     assert not any(t == "short" for _, t in chunks)
     first, second = chunks[0][1], chunks[1][1]
     assert first[-60:].split()[-1] in second  # overlap
+
+
+def test_answer_must_be_supported_by_the_cited_passage() -> None:
+    from viit_rules.materials import answer_supported
+
+    passage = "The push operation adds an element on top of the stack in constant time, O(1)."
+    assert answer_supported("O(1)", passage)
+    assert answer_supported("Adds elements on top", passage)
+    assert answer_supported("push operation", passage)
+    assert not answer_supported("LIFO", passage)
+    assert not answer_supported("Removes the bottom element", passage)
+    texts = {"S1": passage, "S2": "Queues use first in, first out order."}
+    c = good()
+    for q in c.quiz:
+        q.options, q.answer_index, q.cites = ["O(1)", "O(n)", "O(log n)", "O(n^2)"], 0, ["S1"]
+        q.question = f"{q.question} cost of push"
+    assert check_material(c, ["S1", "S2"], texts).passed
+    c.quiz[1].cites = ["S2"]  # answer not in the passage it cites
+    report = check_material(c, ["S1", "S2"], texts)
+    assert not report.passed
+    assert [i.path for i in report.issues if i.code == "UNGROUNDED_ANSWER"] == ["quiz[1]"]

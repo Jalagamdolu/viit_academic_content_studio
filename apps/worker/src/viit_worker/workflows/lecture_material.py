@@ -2,7 +2,9 @@
 
     retrieve (embed the topic, nearest chunks of THIS offering via pgvector, Python picks k)
     -> draft (one LLM call: notes + slide outline + quiz, citing excerpt keys)
-    -> validate (viit_rules.materials) -> repair with the exact reasons (max 2) -> save draft
+    -> validate (viit_rules.materials: counts, citations, and every quiz answer must be found
+       in the passage it cites) -> repair (max 2): only the unsupported quiz questions are
+       asked again (lecture_quiz_fix/v1); any other problem redrafts the whole -> save draft
 
 The model only sees excerpts as data between markers and cites them by key ("S1"); the
 system maps keys back to chunks, so a citation can never point at something not retrieved.
@@ -19,10 +21,10 @@ from langgraph.graph import END, START, StateGraph
 from psycopg.types.json import Jsonb
 from viit_core.logging import get_logger
 from viit_llm.errors import LlmError
-from viit_llm.prompts import LECTURE_MATERIAL_V1
+from viit_llm.prompts import LECTURE_MATERIAL_V1, LECTURE_QUIZ_FIX_V1
 from viit_rules.materials import MAX_QUIZ, MAX_SECTIONS, MIN_QUIZ, MIN_SECTIONS, check_material
-from viit_schemas.llm.lecture_material import LectureMaterialV1
-from viit_schemas.syllabus import Severity, ValidationReport
+from viit_schemas.llm.lecture_material import LectureMaterialV1, QuizFixV1
+from viit_schemas.syllabus import ValidationReport
 
 from viit_worker.deps import WorkerDeps
 from viit_worker.jobs import JobFailedError, authorize_requester, busy_hook, fetch_all, fetch_one
@@ -47,6 +49,8 @@ class MaterialState(TypedDict, total=False):
     content: dict[str, Any]
     llm_call_id: int
     report: dict[str, Any]
+    redo_quiz: list[int]
+    notes: list[str]
     round: int
     lecture_material_id: str
     outcome: str
@@ -63,6 +67,78 @@ def excerpts_block(sources: list[dict[str, Any]], texts: dict[str, str]) -> str:
         page = f", page {s['page']}" if s.get("page") else ""
         lines.append(f"[{s['key']}] ({s['source_title']}{page})\n{text}")
     return "\n\n".join(lines)
+
+
+# ---------------------------------------------------------------- pure steps (the eval reuses them)
+def source_texts(sources: list[dict[str, Any]]) -> dict[str, str]:
+    return {s["key"]: s.get("text") or s.get("excerpt") or "" for s in sources}
+
+
+def material_inputs(
+    ctx: dict[str, Any], topic: str, sources: list[dict[str, Any]], notes: list[str]
+) -> dict[str, str]:
+    return {
+        "course_title": ctx["course_title"],
+        "unit": ctx["unit"],
+        "topic": topic,
+        "course_outcomes": ctx["course_outcomes"] or "(none)",
+        "excerpts": excerpts_block(sources, source_texts(sources)),
+        "counts": f"{MIN_SECTIONS + 1}-{MAX_SECTIONS // 2} sections; the quiz has "
+        f"{MIN_QUIZ}-{min(MAX_QUIZ, 10)} questions.",
+        "repair_notes": (
+            "\nThe previous draft had these problems; fix them:\n"
+            + "\n".join(f"- {m}" for m in notes)
+        )
+        if notes
+        else "",
+    }
+
+
+def quiz_fix_inputs(
+    ctx: dict[str, Any],
+    topic: str,
+    sources: list[dict[str, Any]],
+    content: LectureMaterialV1,
+    redo: list[int],
+    notes: list[str],
+) -> dict[str, str]:
+    keep = [q.question for n, q in enumerate(content.quiz) if n not in redo]
+    return {
+        "course_title": ctx["course_title"],
+        "topic": topic,
+        "excerpts": excerpts_block(sources, source_texts(sources)),
+        "count": str(len(redo)),
+        "keep": "\n".join(f"- {q}" for q in keep) or "(none)",
+        "repair_notes": (
+            "\nWhy the old questions were replaced:\n" + "\n".join(f"- {m}" for m in notes)
+        )
+        if notes
+        else "",
+    }
+
+
+def apply_quiz_fix(
+    content: LectureMaterialV1, redo: list[int], fix: QuizFixV1
+) -> LectureMaterialV1:
+    """Replace only the re-asked questions, in order; any not returned stay (and fail again)."""
+    quiz = list(content.quiz)
+    for n, new in zip(redo, fix.questions, strict=False):
+        quiz[n] = new
+    return content.model_copy(update={"quiz": quiz})
+
+
+def review_material(
+    content: LectureMaterialV1, sources: list[dict[str, Any]]
+) -> tuple[ValidationReport, list[int] | None, list[str]]:
+    """(report, quiz questions to re-ask or None for a full redraft, repair notes)."""
+    report = check_material(content, [s["key"] for s in sources], source_texts(sources))
+    errors = report.errors
+    notes = [i.message for i in errors]
+    quiz = [i for i in errors if i.path.startswith("quiz[")]
+    if errors and len(quiz) == len(errors) and not any(i.code == "QUIZ_COUNT" for i in errors):
+        redo = sorted({int(i.path[5 : i.path.index("]")]) for i in quiz})
+        return report, redo, notes
+    return report, None, notes
 
 
 def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
@@ -157,54 +233,54 @@ def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
     async def draft(state: MaterialState) -> dict[str, Any]:
         ctx = state["context"]
         sources = state["sources"]
-        notes: list[str] = []
-        if state.get("report"):
-            report = ValidationReport.model_validate(state["report"])
-            notes = [i.message for i in report.issues if i.severity == Severity.ERROR]
+        notes = list(state.get("notes") or [])
+        redo = state.get("redo_quiz")
         llm_task = settings.llm_task("notes")
+        common: dict[str, Any] = {
+            "model": llm_task.model,
+            "chain": llm_task.chain,
+            "thinking_level": llm_task.thinking_level,
+            "workflow_id": UUID(state["execution_id"]),
+            "attempt": state.get("round", 0) + 1,
+            "on_event": busy_hook(deps, UUID(state["execution_id"])),
+        }
         try:
+            if redo and state.get("content"):
+                content = LectureMaterialV1.model_validate(state["content"])
+                fix = await deps.llm.generate(
+                    LECTURE_QUIZ_FIX_V1,
+                    quiz_fix_inputs(ctx, state["topic"], sources, content, redo, notes),
+                    QuizFixV1,
+                    node="fix_quiz",
+                    item_key=",".join(map(str, redo)),
+                    **common,
+                )
+                fixed = apply_quiz_fix(content, redo, fix.value)
+                return {"content": fixed.model_dump(mode="json")}
             result = await deps.llm.generate(
                 LECTURE_MATERIAL_V1,
-                {
-                    "course_title": ctx["course_title"],
-                    "unit": ctx["unit"],
-                    "topic": state["topic"],
-                    "course_outcomes": ctx["course_outcomes"] or "(none)",
-                    "excerpts": excerpts_block(sources, {s["key"]: s["text"] for s in sources}),
-                    "counts": f"{MIN_SECTIONS + 1}-{MAX_SECTIONS // 2} sections; the quiz has "
-                    f"{MIN_QUIZ}-{min(MAX_QUIZ, 10)} questions.",
-                    "repair_notes": (
-                        "\nThe previous draft had these problems; fix them:\n"
-                        + "\n".join(f"- {m}" for m in notes)
-                    )
-                    if notes
-                    else "",
-                },
+                material_inputs(ctx, state["topic"], sources, notes),
                 LectureMaterialV1,
-                model=llm_task.model,
-                chain=llm_task.chain,
-                thinking_level=llm_task.thinking_level,
-                workflow_id=UUID(state["execution_id"]),
                 node="draft_material",
                 item_key="all",
-                attempt=state.get("round", 0) + 1,
-                on_event=busy_hook(deps, UUID(state["execution_id"])),
+                **common,
             )
         except LlmError as exc:
             raise JobFailedError(exc.code, transient=exc.transient) from None
         return {"content": result.value.model_dump(mode="json"), "llm_call_id": result.call_id}
 
     async def validate(state: MaterialState) -> dict[str, Any]:
-        report = check_material(
-            LectureMaterialV1.model_validate(state["content"]), [s["key"] for s in state["sources"]]
+        report, redo, notes = review_material(
+            LectureMaterialV1.model_validate(state["content"]), state["sources"]
         )
         log.info(
             "material.validated",
             execution_id=state["execution_id"],
             errors=len(report.errors),
+            quiz_redo=len(redo or []),
             round=state.get("round", 0),
         )
-        return {"report": report.model_dump(mode="json")}
+        return {"report": report.model_dump(mode="json"), "redo_quiz": redo or [], "notes": notes}
 
     def after_validate(state: MaterialState) -> str:
         if state["report"]["passed"] or state.get("round", 0) >= MAX_REPAIR_ROUNDS:
@@ -216,7 +292,7 @@ def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
 
     async def save(state: MaterialState) -> dict[str, Any]:
         stored_sources = [
-            {k: s[k] for k in ("key", "chunk_id", "source_title", "page", "excerpt")}
+            {k: s[k] for k in ("key", "chunk_id", "source_title", "page", "excerpt", "text")}
             for s in state["sources"]
         ]
         async with deps.pool.connection() as conn, conn.transaction():

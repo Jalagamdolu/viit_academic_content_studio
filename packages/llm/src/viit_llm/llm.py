@@ -72,6 +72,9 @@ DEFAULT_MAX_CONCURRENCY = 2
 
 EventHook = Callable[[str], Awaitable[None]]
 QUOTA_TZ = ZoneInfo("America/Los_Angeles")  # Gemini daily quotas reset at midnight Pacific
+PROBE_EVERY = timedelta(minutes=60)  # a used-up model gets one shared probe per hour
+PROBE_RECHECK = timedelta(minutes=5)  # how often this process asks whether a probe is due
+LOCAL_MARK_GRACE = timedelta(seconds=60)  # a fresh local mark wins over a lagging read
 
 
 def last_quota_reset(now: datetime) -> datetime:
@@ -152,19 +155,56 @@ class LlmClient:
         self._slots = asyncio.Semaphore(max(1, max_concurrency))
         # model -> when its daily quota resets (UTC); shared by every call of this client
         self._exhausted_until: dict[str, datetime] = {}
+        self._marked_at: dict[str, datetime] = {}
+        self._probe_check_after: dict[str, datetime] = {}
 
     def _is_exhausted(self, model: str) -> bool:
         until = self._exhausted_until.get(model)
         return until is not None and self._today() < until
 
     def _mark_exhausted(self, model: str) -> None:
-        self._exhausted_until[model] = next_quota_reset(self._today())
+        now = self._today()
+        self._exhausted_until[model] = next_quota_reset(now)
+        self._marked_at[model] = now
+        self._probe_check_after[model] = now + PROBE_RECHECK
 
     async def _load_exhausted(self) -> None:
-        """Pick up quota errors recorded since the last reset (other processes, restarts)."""
+        """Sync with ops.llm_calls: quota errors since the last reset block a model (other
+        processes, restarts); a later successful call (e.g. another worker's probe) unblocks."""
         now = self._today()
-        for model in await self._store.quota_exhausted_models(last_quota_reset(now), now):
+        blocked = await self._store.quota_exhausted_models(last_quota_reset(now), now)
+        for model in blocked:
             self._exhausted_until.setdefault(model, next_quota_reset(now))
+        for model in [m for m in self._exhausted_until if m not in blocked]:
+            if (
+                now - self._marked_at.get(model, datetime.min.replace(tzinfo=UTC))
+                > LOCAL_MARK_GRACE
+            ):
+                del self._exhausted_until[model]
+
+    async def _maybe_probe(self, models: Sequence[str]) -> str | None:
+        """Quota probe: walking the chain in order, the first used-up model whose last quota
+        error (or probe) is over PROBE_EVERY old gets ONE request, claimed in ops.llm_calls so
+        two workers never probe together. Success unblocks it for everyone (a successful call
+        newer than the quota error); another quota error blocks it for PROBE_EVERY again.
+        Returns the model THIS call may probe: it stays blocked for every other call (also the
+        parallel ones in this process) until the probe has succeeded."""
+        now = self._today()
+        for model in models:
+            if not self._is_exhausted(model):
+                return None  # a preferred model is available: nothing to probe
+            if now < self._probe_check_after.get(model, now):
+                continue
+            self._probe_check_after[model] = now + PROBE_RECHECK
+            if await self._store.claim_probe(model, now, PROBE_EVERY):
+                log.info("llm.quota_probe", model=model)
+                return model
+        return None
+
+    def _probe_succeeded(self, model: str) -> None:
+        self._exhausted_until.pop(model, None)
+        self._marked_at.pop(model, None)
+        log.info("llm.quota_probe_ok", model=model)
 
     def exhausted_models(self) -> set[str]:
         return {m for m in self._exhausted_until if self._is_exhausted(m)}
@@ -232,6 +272,7 @@ class LlmClient:
             if not models:
                 raise LlmError(LLM_NOT_CONFIGURED, "no model allowed for this input")
         await self._load_exhausted()
+        probe = await self._maybe_probe(models)
 
         def base_record(answered_by: str = model, **kw: Any) -> LlmCallRecord:
             return LlmCallRecord(
@@ -270,7 +311,9 @@ class LlmClient:
                 on_event=on_event,
                 go_ahead=go_ahead,
                 on_daily_quota=on_daily_quota,
+                probe=probe,
             )
+            probe = None  # one probe request per call at most (a re-ask is not a probe)
             latency_ms = int((time.perf_counter() - started) * 1000)
             u = result.usage
             cost = cost_usd(
@@ -340,8 +383,12 @@ class LlmClient:
         on_event: EventHook | None,
         go_ahead: Callable[[], bool] | None = None,
         on_daily_quota: Callable[[], None] | None = None,
+        probe: str | None = None,
     ) -> tuple[TransportResult, int, str]:
         """Call the transport along the model chain; returns (result, retries, model).
+
+        `probe`: a used-up model this call has claimed the probe for; only this call may send
+        to it, and only a successful answer unblocks it.
 
         - 503 (overloaded): QUICK_RETRIES quick retries (sub-second), then the next available
           model in the chain for the rest of this call.
@@ -353,9 +400,14 @@ class LlmClient:
         if self._transport is None:  # pragma: no cover - checked in generate()
             raise LlmError(LLM_NOT_CONFIGURED)
 
+        probing = [probe] if probe else []
+
+        def blocked(m: str) -> bool:
+            return self._is_exhausted(m) and m not in probing
+
         def available(after: str | None = None) -> str | None:
             start = 0 if after is None else models.index(after) + 1
-            return next((m for m in models[start:] if not self._is_exhausted(m)), None)
+            return next((m for m in models[start:] if not blocked(m)), None)
 
         def all_exhausted() -> LlmError:
             if on_daily_quota is not None:
@@ -377,7 +429,7 @@ class LlmClient:
                     if go_ahead is not None and not go_ahead():
                         log.info("llm.skipped", **ctx)
                         raise LlmError(LLM_SKIPPED, "not sent: the caller stopped further calls")
-                    if self._is_exhausted(current):  # a parallel call just used it up
+                    if blocked(current):  # a parallel call just used it up
                         nxt = available()
                         if nxt is None:
                             raise all_exhausted()
@@ -391,6 +443,8 @@ class LlmClient:
                     )
                 if busy and on_event is not None:
                     await on_event("llm_ok")
+                if current in probing:
+                    self._probe_succeeded(current)
                 return result, retries, current
             except TransientTransportError as exc:
                 retries += 1
@@ -428,6 +482,8 @@ class LlmClient:
                 # Quota guard: never retry a used-up daily quota. Mark THIS model (before any
                 # await, so parallel calls skip it), record the failed request, move on.
                 self._mark_exhausted(current)
+                if current in probing:
+                    probing.clear()  # failed probe: blocked for another PROBE_EVERY
                 nxt = available(current) or available()
                 error = all_exhausted() if nxt is None else None
                 await self._store.record(
@@ -467,6 +523,7 @@ class LlmClient:
         if self._embedder is None or not model or is_dev_model(model):
             raise LlmError(LLM_NOT_CONFIGURED, "no embeddings model configured")
         await self._load_exhausted()
+        probe = await self._maybe_probe([model])
         ctx = {"workflow_id": str(workflow_id), "node": node, "model": model}
         vectors: list[list[float]] = []
         last_id = 0
@@ -483,7 +540,7 @@ class LlmClient:
                 prompt_version=f"{task_type.lower()}-{dim}",
                 created_at=self._today(),
             )
-            if self._is_exhausted(model):
+            if self._is_exhausted(model) and model != probe:
                 raise LlmError(LLM_QUOTA_EXHAUSTED, "the embeddings model is out of daily quota")
             retries = 0
             started = time.perf_counter()
@@ -493,6 +550,9 @@ class LlmClient:
                         result = await self._embedder.embed(
                             model=model, texts=batch, dim=dim, task_type=task_type
                         )
+                    if model == probe:
+                        self._probe_succeeded(model)
+                        probe = None
                     break
                 except TransientTransportError as exc:
                     retries += 1
@@ -506,6 +566,7 @@ class LlmClient:
                     await self._sleep(self._backoff(retries, exc.retry_after_s))
                 except DailyQuotaError:
                     self._mark_exhausted(model)
+                    probe = None
                     await self._store.record(
                         replace(record, error_code=LLM_QUOTA_EXHAUSTED, retry_count=retries)
                     )
