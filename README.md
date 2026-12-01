@@ -9,6 +9,11 @@ approval at every step.
 > Project rules, architecture and conventions: [CLAUDE.md](CLAUDE.md). Decisions: [docs/adr](docs/adr).
 > Open VIIT questions: [docs/open-questions.md](docs/open-questions.md).
 
+Guides: [user guide](docs/user-guide.md) (faculty, HoD, IQAC, admin) and
+[runbook](docs/runbook.md) (start, stop, resume jobs, add a model). Modules:
+[question papers](docs/question-papers.md), [lecture material](docs/materials.md),
+[resources](docs/resources.md), [documents](docs/documents.md).
+
 ## Prerequisites
 
 | Tool | Version | Install (Windows) |
