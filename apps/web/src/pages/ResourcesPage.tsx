@@ -82,7 +82,7 @@ function UnitBlock({ list, unitIndex, onEdit, onAdd, busy }: {
   const items = list.items.filter((i) => i.unit_index === unitIndex)
   const [url, setUrl] = useState('')
   const [title, setTitle] = useState('')
-  const [type, setType] = useState('notes')
+  const [type, setType] = useState('') // no default: faculty pick the type
   const issues = list.report.issues.filter((i) => i.unit === unitIndex)
   return (
     <div className="space-y-2 rounded-md border border-border p-3">
@@ -146,16 +146,20 @@ function UnitBlock({ list, unitIndex, onEdit, onAdd, busy }: {
             onAdd(unit.id, url, type, title)
             setUrl('')
             setTitle('')
+            setType('')
           }}
         >
           <Input className="w-64" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="URL" />
           <Input className="w-56" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="New title" />
-          <select className="rounded-md border border-border px-2 text-sm" value={type} onChange={(e) => setType(e.target.value)} aria-label="Type">
+          <select className="rounded-md border border-border px-2 text-sm" value={type} onChange={(e) => setType(e.target.value)} aria-label="Type" required>
+            <option value="" disabled>
+              Type…
+            </option>
             {['video', 'book', 'notes', 'article', 'paper', 'course'].map((t) => (
               <option key={t}>{t}</option>
             ))}
           </select>
-          <Button size="sm" variant="outline" disabled={busy || !url || !title}>
+          <Button size="sm" variant="outline" disabled={busy || !url || !title || !type}>
             Add (link is checked)
           </Button>
         </form>

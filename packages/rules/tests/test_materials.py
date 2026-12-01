@@ -90,3 +90,25 @@ def test_answer_must_be_supported_by_the_cited_passage() -> None:
     report = check_material(c, ["S1", "S2"], texts)
     assert not report.passed
     assert [i.path for i in report.issues if i.code == "UNGROUNDED_ANSWER"] == ["quiz[1]"]
+
+
+def test_distractor_meaning_the_same_as_the_answer_is_a_warning() -> None:
+    c = good()
+    c.quiz[0].options = ["FIFO", "LIFO", "LILO", "FILO"]  # FILO = LIFO
+    c.quiz[0].answer_index = 1
+    c.quiz[1].options = ["O(n)", "O(log n)", "O(1)", "constant time"]
+    c.quiz[1].answer_index = 2
+    c.quiz[2].options = ["LIFO (Last In, First Out)", "FIFO", "random", "not LIFO"]
+    c.quiz[2].answer_index = 0
+    report = check_material(c, ["S1", "S2"])
+    same = [i for i in report.issues if i.code == "SAME_AS_ANSWER"]
+    assert [(i.path, i.severity.value) for i in same] == [
+        ("quiz[0]", "warning"),
+        ("quiz[1]", "warning"),
+    ]
+    assert "option D" in same[0].message and "option D" in same[1].message
+    assert report.passed  # a warning for faculty, not a blocker
+    # a clearly wrong distractor clears it ("not LIFO" in quiz[2] is not a second answer)
+    c.quiz[0].options[3] = "Random access"
+    c.quiz[1].options[3] = "O(n^2)"
+    assert "SAME_AS_ANSWER" not in codes(c)

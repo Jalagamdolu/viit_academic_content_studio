@@ -15,7 +15,7 @@ from collections.abc import Collection, Mapping
 from viit_schemas.llm.lecture_material import LectureMaterialV1
 from viit_schemas.syllabus import Severity, ValidationIssue, ValidationReport
 
-RULES_VERSION = "material-rules-v1"
+RULES_VERSION = "material-rules-v2"
 E, W = Severity.ERROR, Severity.WARNING
 
 MIN_SECTIONS, MAX_SECTIONS = 2, 12
@@ -81,6 +81,32 @@ _STOP = frozenset(
         "between",
     ]
 )
+
+
+# Phrasings that mean the same thing. A distractor in the same group as the answer is a second
+# correct option (e.g. "FILO" for a LIFO question). Normalised with _norm. Extend as found.
+_SAME_MEANING: tuple[frozenset[str], ...] = (
+    frozenset({"lifo", "filo", "last in first out", "first in last out"}),
+    frozenset({"fifo", "lilo", "first in first out", "last in last out"}),
+    frozenset({"o 1", "constant", "constant time"}),
+    frozenset({"o n", "linear", "linear time"}),
+    frozenset({"o log n", "logarithmic", "logarithmic time"}),
+    frozenset({"o n 2", "o n n", "quadratic", "quadratic time"}),
+    frozenset({"o n log n", "linearithmic", "n log n"}),
+)
+
+
+def _meaning(option: str) -> int | None:
+    """The group an option belongs to: its whole text is made of that group's phrasings
+    ("LIFO (Last In, First Out)" -> the LIFO group; "not LIFO" -> none)."""
+    text = f" {_norm(option)} "
+    for n, group in enumerate(_SAME_MEANING):
+        rest = text
+        for phrase in sorted(group, key=len, reverse=True):
+            rest = rest.replace(f" {phrase} ", " ")
+        if rest != text and not rest.strip():
+            return n
+    return None
 
 
 def _words(text: str) -> list[str]:
@@ -178,6 +204,21 @@ def check_material(
             add("DUPLICATE_OPTIONS", f"{label} repeats an option.", path)
         if not 0 <= q.answer_index < len(q.options):
             add("ANSWER", f"{label} has no valid answer.", path)
+        else:
+            group = _meaning(q.options[q.answer_index])
+            same = [
+                "ABCD"[k] if k < 4 else str(k + 1)
+                for k, o in enumerate(q.options)
+                if k != q.answer_index and group is not None and _meaning(o) == group
+            ]
+            if same:
+                add(
+                    "SAME_AS_ANSWER",
+                    f"{label}: option {', '.join(same)} means the same as the correct answer; "
+                    "replace it with a clearly wrong option.",
+                    path,
+                    W,
+                )
         cites(path, label, q.cites)
         if source_texts is not None and 0 <= q.answer_index < len(q.options):
             cited = " ".join(source_texts.get(k, "") for k in q.cites)

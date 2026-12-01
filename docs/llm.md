@@ -57,10 +57,19 @@ it. `ops.llm_calls.model` is the model that answered; `requested_model` is the c
 Free-tier development chain (local `.env` only, synthetic data only):
 
 ```
-GEMINI_CHAIN_EXTRACTION=gemini-3.6-flash,gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite
-GEMINI_CHAIN_CO_PO=...same...
-GEMINI_CHAIN_LESSON_PLAN=...same...
+GEMINI_CHAIN_EXTRACTION=gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash
+GEMINI_CHAIN_CO_PO=...same...,groq:openai/gpt-oss-120b
+GEMINI_CHAIN_LESSON_PLAN=...same...,groq:openai/gpt-oss-120b
+GEMINI_CHAIN_NOTES=...same...,groq:openai/gpt-oss-120b
 ```
+
+Flash-Lite comes first since 1 Dec 2026. In a side-by-side lesson plan on synthetic TST101
+(13:32 IST), gemini-3.6-flash and gemini-3.5-flash-lite were equal on what the rules measure:
+57 sessions, 45 teaching, all filled, all 5 COs, 0 errors, 0 warnings. 3.6-flash cited
+references in 45/45 sessions (Flash-Lite 44) and used one more teaching method; Flash-Lite named
+the topic in 37 objectives (3.6-flash 34). With no quality gap, the cheaper models with the larger
+free quota go first and 3.6/3.8 are kept as fallbacks. Groq is last and never gets PDFs, so
+extraction has no Groq rung. This is the dev `.env` only; the committed defaults are unchanged.
 
 The Flash-Lite models were checked against the key's model list (2026-11-30); prices and
 thinking levels are in `pricing.py` / `models.py` (all verified against the pricing page on
@@ -70,7 +79,7 @@ While retrying, the job shows `status_detail = 'llm_busy'` ("AI service busy, re
 **Live runs so far (free tier, Nov 2026):** `gemini-3.8-flash` answered almost nothing. It was
 overloaded (503) or out of its daily quota in every live run, and `gemini-3.6-flash` (as the
 fallback) did the work. For local demos on the free key the local `.env` uses the chain
-above (3.6, 3.8, then the Flash-Lite models; the free quota is per model). The committed default (3.8 primary) stays
+above (Flash-Lite first, then 3.6 and 3.8; the free quota is per model). The committed default (3.8 primary) stays
 until we can measure both on a paid key; then we decide from `ops.llm_calls` success rates.
 
 ## Quota guard (per model)
