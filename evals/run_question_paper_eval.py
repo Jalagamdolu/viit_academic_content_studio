@@ -16,6 +16,7 @@ import argparse
 import csv
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -200,6 +201,10 @@ async def one(client: Any, settings: Settings, spec: BlueprintSpec) -> Metrics:
         report = check()
     tagged = [q for q in questions.values() if q.get("tagged_bloom")]
     agree = sum(q["tagged_bloom"] == q["bloom_level"] for q in tagged) / max(len(tagged), 1)
+    if report.errors:  # check codes only (never question text)
+        print(
+            "remaining checks:", ", ".join(sorted(i.code for i in report.errors)), file=sys.stderr
+        )
     return {
         "first_try": first,
         "rounds": rounds,

@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
+import re
 import sys
 from collections.abc import Callable, Coroutine
 from pathlib import Path
@@ -44,8 +45,17 @@ def load_env() -> None:
     for line in path.read_text(encoding="utf-8").splitlines():
         if "=" in line and not line.lstrip().startswith("#"):
             key, value = line.split("=", 1)
-            if key.strip() and value.strip() and not os.environ.get(key.strip()):
-                os.environ[key.strip()] = value.strip()
+            value = env_value(value)
+            if key.strip() and value and key.strip() not in os.environ:
+                os.environ[key.strip()] = value
+
+
+def env_value(raw: str) -> str:
+    """Docker Compose rules: quoted values as is; unquoted values end at " #"."""
+    raw = raw.strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "'\"":
+        return raw[1:-1]
+    return re.split(r"\s+#", raw, maxsplit=1)[0].strip()
 
 
 def live_transport() -> Any:
