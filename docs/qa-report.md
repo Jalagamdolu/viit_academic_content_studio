@@ -14,7 +14,7 @@ resource ranking (dev-only). The 49 screenshots are in `C:\Users\jalag\Downloads
 | 3 | Module 3: course PDF upload, lectures on "Stacks", "Circular queue", "Hashing", grounding, approve, render, release, quiz form, access | **passed, 1 P1** (fixed) |
 | 4 | Security: cross-faculty URL/API access, IQAC, other-department HoD, separation of duties, admin, malicious uploads, XSS, double submit, sealed lane, auth | **all passed** |
 
-**Bugs: 0 P0, 1 P1 (fixed), 15 P2, 13 P3.**
+**Bugs: 0 P0, 1 P1 (fixed), 15 P2 (6 fixed + 1 decided after QA), 13 P3.**
 
 ## Domain checks (Group 3, against the uploaded PDF)
 | Fact | PDF | Generated | Verdict |
@@ -60,30 +60,36 @@ passage gives UNGROUNDED_ANSWER and blocks Submit (422).
      queue notes and quiz were delivered under versioned names. Unit tests cover the local
      Drive never overwriting and moving files.
 
+### P2: fixed after QA (73f18ba), re-tested in the browser
+- **Answer key out of the notes.** The lecture notes Word/PDF (template v2) print the quiz
+  without answers. The key is a separate file ("Answer key (PDF)" in Documents) for the owner
+  and the HoD only (faculty_b and IQAC get 404), and it never goes to Drive or Forms. Re-test:
+  the notes docx has no "Answer:", the key has 8; only the notes and the quiz form were
+  delivered.
+- **Quiz options and the correct answer are editable.** Ticking an answer that is not in the
+  cited passage shows "not supported by the cited passage" inline and hides Submit; ticking it
+  back passes.
+- **The approved paper page shows "Download watermarked PDF" by itself** once the render
+  finishes (no reload).
+- **Resources show the HoD's request-changes comment** to faculty: a banner plus History.
+- **A link added while a re-check is queued is kept.** It reuses the queued job (202, same
+  job id); before this it returned a 409 and the link was rolled back.
+- **The link checker retries once immediately** on a network error before marking a link
+  unreachable. One retry showed in the live worker log.
+- **Decision:** IQAC reads approved/released lesson plans read-only; drafts stay hidden
+  (CLAUDE.md now matches docs/access-matrix.md; pgTAP 018).
+
 ### P2: not fixed (listed)
 1. Re-uploading an identical syllabus is silently de-duplicated: no new draft and no message.
 2. On the lesson plan, the HoD's request-changes comment appears only in History at the bottom
    (no banner).
 3. An extraction started outside the page (API or another tab) doesn't show as a running job.
 4. "Release" is clickable while the Word/PDF are still being prepared.
-5. The approved paper page doesn't refresh itself: "Download watermarked PDF" appears only
-   after a reload.
-6. Adding several manual resource links quickly: the 4th and 5th get 409 "Already exists" and
-   the input is lost (re-check queueing lock).
-7. The HoD's request-changes comment isn't shown to faculty on the resources page (or as history
-   on papers).
-8. One transient DNS/connect error marks a working link "unreachable" and blocks Submit until
-   "Re-check links"; there is no retry.
-9. Quiz options, the answer and slides can't be edited in the UI; only note bodies and question
-   text can.
-10. The full cited passage can't be opened; only a ~300-character excerpt.
-11. A second lecture generation while one is running returns 409 "Already exists" (shared lock).
+5. The full cited passage can't be opened; only a ~300-character excerpt.
+6. A second lecture generation while one is running returns 409 "Already exists" (shared lock).
     It should say "A lecture is already being generated".
-12. IQAC and admin see the syllabus upload area and links to pages they can't open.
-13. The lecture-notes PDF includes the quiz answer key (a problem if it's shared with students).
-14. Raw "Something went wrong / Not found" for items the user can't access.
-15. (Group 1) IQAC can read released lesson plans: docs/access-matrix.md allows it, but
-    CLAUDE.md says "approved course files only". This needs a decision.
+7. IQAC and admin see the syllabus upload area and links to pages they can't open.
+8. Raw "Something went wrong / Not found" for items the user can't access.
 
 ### P3: not fixed (listed)
 - **Question papers:** numbering 1-6 is not shown in edit mode. The DUPLICATE issue shows at the
