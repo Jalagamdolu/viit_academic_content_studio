@@ -11,6 +11,7 @@ from viit_core.config import Settings
 from viit_core.db import assert_safe_conninfo, create_pool
 from viit_core.storage import Storage, SupabaseStorage
 from viit_documents.gotenberg import DocxConverter, GotenbergClient
+from viit_llm.groq import GroqTransport, RoutingTransport
 from viit_llm.llm import LlmClient
 from viit_llm.store import PostgresCallStore
 from viit_llm.transport import GoogleGenAITransport
@@ -94,11 +95,22 @@ def build_deps(settings: Settings) -> WorkerDeps:
         min_size=1,
         max_size=max(2, settings.db_pool_max_size // 2),
     )
-    transport = (
+    gemini = (
         GoogleGenAITransport(settings.gemini_api_key, timeout_s=settings.llm_timeout_s)
         if settings.gemini_api_key
         else None
     )
+    # Groq only as a dev-only rung (config refuses it with a paid key or in production)
+    transport: Any = gemini
+    if settings.groq_api_key and settings.gemini_key_tier != "paid" and not settings.is_production:
+        transport = RoutingTransport(
+            gemini,
+            GroqTransport(
+                settings.groq_api_key,
+                base_url=settings.groq_base_url,
+                timeout_s=settings.llm_timeout_s,
+            ),
+        )
     checkpointer_pool = create_checkpointer_pool(settings.worker_database_url)
     drive = build_drive_client(settings)
     ua = user_agent(settings.resources_contact)

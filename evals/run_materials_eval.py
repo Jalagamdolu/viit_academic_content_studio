@@ -19,7 +19,17 @@ import re
 from typing import Any
 from uuid import uuid4
 
-from common import Metrics, live_transport, new_client, parser, print_table, run, upload, usage
+from common import (
+    Metrics,
+    live_settings,
+    live_transport,
+    new_client,
+    parser,
+    print_table,
+    run,
+    upload,
+    usage,
+)
 from viit_core.config import Settings
 from viit_llm.prompts import LECTURE_MATERIAL_V1
 from viit_llm.transport import FakeEmbedder, TransportResult, Usage
@@ -196,7 +206,7 @@ async def main(args: argparse.Namespace) -> int:
         transport = live_transport()
         if transport is None:
             return 2
-        embedder, settings = None, Settings()
+        embedder, settings = None, live_settings()
     rows = []
     for section, topic in CASES:
         client, store = new_client(transport, embedder)

@@ -179,6 +179,7 @@ def build_graph(deps: WorkerDeps) -> Any:
                     item_key=f"part-{n}",
                     attempt=state.get("round", 0) + 1,
                     sealed=True,
+                    synthetic=state.get("synthetic", True),
                 )
             except LlmError as exc:
                 raise JobFailedError(exc.code, transient=exc.transient) from None
@@ -231,6 +232,7 @@ def build_graph(deps: WorkerDeps) -> Any:
                 item_key="all",
                 attempt=state.get("round", 0) + 1,
                 sealed=True,
+                synthetic=state.get("synthetic", True),
             )
         except LlmError as exc:
             raise JobFailedError(exc.code, transient=exc.transient) from None

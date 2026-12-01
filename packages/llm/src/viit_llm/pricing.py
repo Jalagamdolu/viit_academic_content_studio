@@ -45,6 +45,8 @@ PRICES: dict[str, tuple[Price, ...]] = {
 
 
 def price_for(model: str, on: date) -> Price:
+    if model.startswith("groq:"):  # dev-only free tier (docs/llm.md "Groq (dev only)")
+        return Price(date(2000, 1, 1), 0.0, 0.0)
     if model not in PRICES:
         raise LlmError(
             "LLM_NO_PRICE", f"no price for model {model!r}; add it to viit_llm/pricing.py"

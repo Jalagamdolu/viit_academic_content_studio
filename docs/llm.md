@@ -119,6 +119,30 @@ enough for a couple of test runs, not for development (one lesson plan is ~5 cal
 extraction and CO–PO). Production must use the paid key (rule 7); the free tier also has
 different data-use terms.
 
+## Groq (dev only)
+A last rung for **development on synthetic data**, when the free Gemini quotas are used up.
+Chain entries are `groq:<model>`, e.g.
+`GEMINI_CHAIN_QUESTION_PAPER=gemini-3.6-flash,gemini-3.5-flash-lite,groq:openai/gpt-oss-120b`
+(and `GROQ_API_KEY` in `.env`). Code: `viit_llm/groq.py`.
+- **Model:** `openai/gpt-oss-120b`, listed under Groq's strict structured-output models
+  (strict `json_schema`, constrained decoding; read 2026-12-01). Limits from Groq's
+  rate-limit table: **30 RPM, 1K RPD, 8K TPM, 200K TPD**. The page doesn't say whether
+  that table is the Free or the Developer plan, so check the console's Limits page for your key.
+- **Transport:** OpenAI-compatible `POST {GROQ_BASE_URL}/chat/completions` over httpx (no SDK),
+  `response_format.json_schema.strict = true`. The Pydantic schema is converted for strict mode
+  ($refs inlined, every field required, `additionalProperties: false`, length/range keywords
+  dropped). Pydantic still validates the reply and the repair loop is unchanged. A
+  `json_validate_failed` 400 is handed to that loop as invalid output.
+- **Rate limits:** `x-ratelimit-*-tokens` headers are per minute: when the next request would
+  not fit, the call **waits for the window** (max 65 s) instead of failing. A per-minute 429 is
+  waited out (`retry-after`). A per-day 429 (RPD/TPD, or `retry-after` > 65 s) is a daily-quota
+  error, so the existing quota guard skips the model until the next reset.
+- **Never:** PDF input (extraction; config refuses `groq:` in `GEMINI_CHAIN_EXTRACTION`),
+  embeddings, data marked non-synthetic (question papers pass `synthetic`; real ones need a
+  paid key anyway), `GEMINI_KEY_TIER=paid` or `APP_ENV=production` (config refuses to start).
+- **Logging:** `ops.llm_calls.model` keeps the `groq:` prefix and `provider` = `groq`
+  (generated column); cost is $0 (free tier).
+
 ## Embeddings (Module 3)
 `LlmClient.embed(texts, model=..., dim=..., task_type=...)` batches 50 texts per request through the
 same transport, retries transient errors, honours the quota guard (a daily-quota 429 marks the

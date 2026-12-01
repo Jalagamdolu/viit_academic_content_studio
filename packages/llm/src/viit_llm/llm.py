@@ -53,6 +53,7 @@ from viit_llm.errors import (
     PermanentTransportError,
     TransientTransportError,
 )
+from viit_llm.groq import is_dev_model
 from viit_llm.models import resolve_thinking_level
 from viit_llm.pricing import cost_usd
 from viit_llm.prompts import PromptRef
@@ -187,6 +188,7 @@ class LlmClient:
         on_event: EventHook | None = None,
         go_ahead: Callable[[], bool] | None = None,
         on_daily_quota: Callable[[], None] | None = None,
+        synthetic: bool | None = None,
     ) -> LlmResult[T]:
         """Return a validated `response_schema` instance or raise LlmError.
 
@@ -225,6 +227,10 @@ class LlmClient:
         prompt = prompt_ref.render(inputs)
         files = list(files or [])
         models = model_chain(model, fallback_model, chain)
+        if files or synthetic is False:  # dev-only providers: text + synthetic data only
+            models = [m for m in models if not is_dev_model(m)]
+            if not models:
+                raise LlmError(LLM_NOT_CONFIGURED, "no model allowed for this input")
         await self._load_exhausted()
 
         def base_record(answered_by: str = model, **kw: Any) -> LlmCallRecord:
@@ -458,7 +464,7 @@ class LlmClient:
         """Embed `texts` (batched). One ops.llm_calls row per request (prompt "embedding"),
         tokens estimated from characters. Retries transient errors like `generate`; a
         daily-quota error marks the model exhausted and raises LLM_QUOTA_EXHAUSTED."""
-        if self._embedder is None or not model:
+        if self._embedder is None or not model or is_dev_model(model):
             raise LlmError(LLM_NOT_CONFIGURED, "no embeddings model configured")
         await self._load_exhausted()
         ctx = {"workflow_id": str(workflow_id), "node": node, "model": model}

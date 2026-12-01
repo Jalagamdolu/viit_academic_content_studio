@@ -10,7 +10,7 @@ import os
 from functools import lru_cache
 from typing import Literal, cast
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 Environment = Literal["local", "test", "staging", "production"]
 
@@ -20,6 +20,13 @@ class LlmTaskConfig(BaseModel):
     fallback: str | None = None  # second model of the chain, if any
     chain: list[str]  # every model, in order (see viit_llm: model chain)
     thinking_level: str | None = None
+
+
+LLM_TASKS = (
+    "extraction", "co_po", "lesson_plan", "resources", "question_paper",
+    "question_tag", "notes", "quiz",
+)  # fmt: skip
+NO_DEV_PROVIDER_TASKS = frozenset({"extraction"})  # PDF input: Gemini only
 
 
 class Settings(BaseModel):
@@ -98,6 +105,9 @@ class Settings(BaseModel):
     gemini_embedding_dim: int = 768
     # Question papers: real (non-synthetic) papers only with a paid-tier key (rule 7)
     gemini_key_tier: str = "free"  # free | paid
+    # Groq: dev-only last rung of a chain ("groq:<model>"); docs/llm.md
+    groq_api_key: str = ""
+    groq_base_url: str = "https://api.groq.com/openai/v1"
     llm_run_token_budget: int = 200_000
     llm_max_concurrency: int = 2  # Gemini requests in flight per process
     llm_timeout_s: float = 120.0
@@ -159,6 +169,17 @@ class Settings(BaseModel):
     smtp_starttls: bool = False
     alert_email_from: str = ""
     app_public_url: str = "http://localhost:8080"  # links in alerts point here
+
+    @model_validator(mode="after")
+    def _groq_is_dev_only(self) -> Settings:
+        for task in LLM_TASKS:
+            if not any(m.startswith("groq:") for m in self.llm_task(task).chain):
+                continue
+            if task in NO_DEV_PROVIDER_TASKS:
+                raise ValueError(f"groq: models cannot be used for {task} (PDF input)")
+            if self.gemini_key_tier == "paid" or self.app_env == "production":
+                raise ValueError("groq: models are dev-only (not with a paid key or in production)")
+        return self
 
     def llm_task(self, task: str) -> LlmTaskConfig:
         """Model chain and thinking level for a task (extraction, co_po, lesson_plan,
@@ -267,6 +288,8 @@ def load_settings() -> Settings:
         gemini_embedding_model=_env("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"),
         gemini_embedding_dim=int(_env("GEMINI_EMBEDDING_DIM", "768")),
         gemini_key_tier=_env("GEMINI_KEY_TIER", "free"),
+        groq_api_key=_env("GROQ_API_KEY"),
+        groq_base_url=_env("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
         job_queue=_env("JOB_QUEUE", "default"),
         co_po_averaging_method=_env("CO_PO_AVERAGING_METHOD", "mean_nonzero"),
         llm_run_token_budget=int(_env("LLM_RUN_TOKEN_BUDGET", "200000")),

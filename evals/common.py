@@ -15,8 +15,11 @@ import asyncio
 import os
 import sys
 from collections.abc import Callable, Coroutine
+from pathlib import Path
 from typing import Any
 
+from viit_core.config import Settings, load_settings
+from viit_llm.groq import GroqTransport, RoutingTransport
 from viit_llm.llm import LlmClient
 from viit_llm.store import InMemoryCallStore
 from viit_llm.transport import GoogleGenAITransport
@@ -33,11 +36,37 @@ def parser(doc: str | None) -> argparse.ArgumentParser:
     return p
 
 
-def live_transport() -> GoogleGenAITransport | None:
-    if os.environ.get("RUN_LIVE_GEMINI") != "1" or not os.environ.get("GEMINI_API_KEY"):
-        print("Set RUN_LIVE_GEMINI=1 and GEMINI_API_KEY (or use --fake).", file=sys.stderr)
+def load_env() -> None:
+    """Fill os.environ from the repo's .env for keys not already set (values never printed)."""
+    path = Path(__file__).resolve().parents[1] / ".env"
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            key, value = line.split("=", 1)
+            if key.strip() and value.strip() and not os.environ.get(key.strip()):
+                os.environ[key.strip()] = value.strip()
+
+
+def live_transport() -> Any:
+    """Gemini and/or Groq (dev-only "groq:" chain entries), from the environment or .env."""
+    load_env()
+    if os.environ.get("RUN_LIVE_GEMINI") != "1":
+        print("Set RUN_LIVE_GEMINI=1 (or use --fake).", file=sys.stderr)
         return None
-    return GoogleGenAITransport(os.environ["GEMINI_API_KEY"])
+    gemini_key, groq_key = os.environ.get("GEMINI_API_KEY"), os.environ.get("GROQ_API_KEY")
+    if not gemini_key and not groq_key:
+        print("Set GEMINI_API_KEY and/or GROQ_API_KEY.", file=sys.stderr)
+        return None
+    gemini = GoogleGenAITransport(gemini_key) if gemini_key else None
+    if not groq_key:
+        return gemini
+    return RoutingTransport(gemini, GroqTransport(groq_key))
+
+
+def live_settings() -> Settings:
+    load_env()
+    return load_settings()
 
 
 def new_client(transport: Any, embedder: Any = None) -> tuple[LlmClient, InMemoryCallStore]:
