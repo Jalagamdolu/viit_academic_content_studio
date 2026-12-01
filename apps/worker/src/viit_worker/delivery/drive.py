@@ -5,8 +5,9 @@ Two implementations of one small interface:
 - GoogleDriveClient: Drive API v3 with a service account that is a member of a Shared
   Drive (no domain-wide delegation; the service account owns nothing outside it).
 
-Idempotency: the caller stores the Drive file id; on re-release it passes that id and the
-same file gets a new revision instead of a second file.
+Files are never overwritten: every release is a new file whose name carries what and which
+version ("TST101 Lesson plan v3.pdf"). When a newer version is released, the caller MOVES the
+older files into a "Superseded" subfolder of the same Section folder (`move`).
 Question papers never come here (rule 5).
 """
 
@@ -23,6 +24,7 @@ from typing import Any, Protocol
 from viit_core.config import Settings
 
 FOLDER_MIME = "application/vnd.google-apps.folder"
+SUPERSEDED = "Superseded"  # older released versions move here (same Section folder)
 _UNSAFE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
 
@@ -41,6 +43,10 @@ class DriveClient(Protocol):
         self, folder_id: str, name: str, data: bytes, mime: str, existing_id: str | None
     ) -> DriveFile:
         """Upload a new file, or a new revision of `existing_id` (same file id)."""
+        ...
+
+    async def move(self, file_id: str, folder_id: str) -> DriveFile:
+        """Move an existing file into another folder (same file id, same name)."""
         ...
 
 
@@ -98,11 +104,36 @@ class LocalDriveClient:
             self._save_index(index)
             return DriveFile(existing_id, new_target.resolve().as_uri())
         file_id = f"local-{uuid.uuid4().hex}"
-        target = self.root / folder_id / name
+        target = _free_name(self.root / folder_id / name)  # never overwrite a file
         target.write_bytes(data)
-        index[file_id] = f"{folder_id}/{name}"
+        index[file_id] = f"{folder_id}/{target.name}"
         self._save_index(index)
         return DriveFile(file_id, target.resolve().as_uri())
+
+    async def move(self, file_id: str, folder_id: str) -> DriveFile:
+        index = self._index()
+        if file_id not in index:
+            raise FileNotFoundError(file_id)
+        source = self.root / index[file_id]
+        if Path(index[file_id]).parent.as_posix() == folder_id:
+            return DriveFile(file_id, source.resolve().as_uri())  # already there
+        (self.root / folder_id).mkdir(parents=True, exist_ok=True)
+        target = _free_name(self.root / folder_id / source.name)
+        if source.is_file():
+            source.rename(target)
+        index[file_id] = f"{folder_id}/{target.name}"
+        self._save_index(index)
+        return DriveFile(file_id, target.resolve().as_uri())
+
+
+def _free_name(target: Path) -> Path:
+    """`target`, or "name (2).ext", "name (3).ext"... if a file already has that name."""
+    n = 2
+    candidate = target
+    while candidate.exists():
+        candidate = target.with_name(f"{target.stem} ({n}){target.suffix}")
+        n += 1
+    return candidate
 
 
 # ---------------------------------------------------------------- Google Drive (production)
@@ -195,8 +226,27 @@ class GoogleDriveClient:
             ).execute()
         return DriveFile(result["id"], result.get("webViewLink", ""))
 
+    def _move_sync(self, file_id: str, folder_id: str) -> DriveFile:
+        files = self._api().files()
+        current = files.get(fileId=file_id, fields="parents", supportsAllDrives=True).execute()
+        parents = current.get("parents", [])
+        if folder_id in parents:
+            meta = files.get(fileId=file_id, fields="webViewLink", supportsAllDrives=True)
+            return DriveFile(file_id, meta.execute().get("webViewLink", ""))
+        result = files.update(
+            fileId=file_id,
+            addParents=folder_id,
+            removeParents=",".join(parents),
+            supportsAllDrives=True,
+            fields="id, webViewLink",
+        ).execute()
+        return DriveFile(result["id"], result.get("webViewLink", ""))
+
     async def ensure_folder(self, parts: list[str]) -> str:
         return await asyncio.to_thread(self._ensure_folder_sync, parts)
+
+    async def move(self, file_id: str, folder_id: str) -> DriveFile:
+        return await asyncio.to_thread(self._move_sync, file_id, folder_id)
 
     async def upload(
         self, folder_id: str, name: str, data: bytes, mime: str, existing_id: str | None

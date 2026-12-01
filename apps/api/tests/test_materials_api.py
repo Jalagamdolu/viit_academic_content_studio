@@ -387,7 +387,8 @@ def test_materials_end_to_end(db_client: TestClient, cleanup_queue: None, drive_
     form = json.loads(forms[0].read_text(encoding="utf-8"))
     assert form["quiz"] and len(form["questions"]) == 6
     assert all(len(q["options"]) == 4 for q in form["questions"])
-    assert list(drive_root.rglob("*Lecture notes.pdf"))
+    assert list(drive_root.rglob(f"TST101 Lecture notes - stack push and pop v{version}.pdf"))
+    assert forms[0].name == f"TST101 Lecture notes - stack push and pop quiz v{version}.form.json"
     released = call(db_client, "faculty_a", "GET", f"/lecture-materials/{material_id}").json()
     assert released["status"] == "released" and released["form_link"]
     (alert,) = mailer.sent

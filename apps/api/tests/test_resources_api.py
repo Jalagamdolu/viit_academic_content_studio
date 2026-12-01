@@ -381,7 +381,7 @@ def test_curate_review_approve_release(
         )
         == "done"
     )
-    (sheet,) = list(drive_root.rglob("*Resources.csv"))
+    (sheet,) = list(drive_root.rglob("TST101 Resources v*.csv"))
     rows = list(csv.reader(io.StringIO(sheet.read_text(encoding="utf-8"))))
     assert rows[0] == [
         "Unit",

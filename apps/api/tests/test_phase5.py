@@ -196,10 +196,8 @@ def test_render_download_release_deliver(
     folder = (
         drive_root / "TST-CSE" / "TST101 – Test Course- Data Structures" / "2026-27" / "Section A"
     )
-    assert sorted(p.name for p in folder.iterdir()) == [
-        "TST101 Lesson plan.docx",
-        "TST101 Lesson plan.pdf",
-    ]
+    first_names = {f"TST101 Lesson plan v{version}.docx", f"TST101 Lesson plan v{version}.pdf"}
+    assert first_names <= {p.name for p in folder.iterdir() if p.is_file()}
     delivered = call(
         db_client, "faculty_a", "GET", f"/outputs?entity_type=lesson_plan&entity_id={plan}"
     ).json()[0]
@@ -223,7 +221,8 @@ def test_render_download_release_deliver(
     assert worker("deliver", "lesson_plan", plan, version, deliver_ex) == "done"
     assert len(worker.mailer.sent) == 1  # type: ignore[attr-defined]
 
-    # re-release (a new approved plan version) -> a new revision of the same Drive files
+    # a newer plan version is released -> NEW files with its version in the name; the older
+    # release moves to Superseded/ in the same Section folder (nothing is overwritten)
     _, plan2 = approved_plan(db_client)
     ((_, v2),) = queued("viit:render_output", plan2)
     assert call(db_client, "hod_cse", "POST", f"/lesson-plans/{plan2}/release").status_code == 200
@@ -234,13 +233,15 @@ def test_render_download_release_deliver(
         "where entity_id = %s",
         plan2,
     )[0]
-    assert second_ids == first_ids
-    assert sorted(p.name for p in folder.iterdir()) == [
-        "TST101 Lesson plan.docx",
-        "TST101 Lesson plan.pdf",
-    ]
-    revisions = drive_root / ".revisions" / first_ids[1]
-    assert len(list(revisions.iterdir())) == 1  # the previous PDF is kept as a revision
+    assert set(second_ids).isdisjoint(first_ids)  # new files, never a revision over the old
+    here = {p.name for p in folder.iterdir() if p.is_file()}
+    assert {f"TST101 Lesson plan v{v2}.docx", f"TST101 Lesson plan v{v2}.pdf"} <= here
+    assert not first_names & here  # the older release is no longer next to the new one
+    assert first_names <= {p.name for p in (folder / "Superseded").iterdir()}
+    old = call(
+        db_client, "faculty_a", "GET", f"/outputs?entity_type=lesson_plan&entity_id={plan}"
+    ).json()[0]
+    assert old["drive_folder_path"].endswith("/Section A/Superseded")
 
 
 def test_course_file_checklist_approval_and_delivery(
@@ -330,7 +331,7 @@ def test_course_file_checklist_approval_and_delivery(
     folder = (
         drive_root / "TST-CSE" / "TST101 – Test Course- Data Structures" / "2026-27" / "Section A"
     )
-    assert {"TST101 Course file.pdf", "TST101 Course file.docx"} <= {
+    assert {f"TST101 Course file v{version}.pdf", f"TST101 Course file v{version}.docx"} <= {
         p.name for p in folder.iterdir()
     }
 

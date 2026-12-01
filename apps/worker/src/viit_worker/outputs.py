@@ -50,7 +50,7 @@ from viit_documents.templates import is_repo_path, read_repo_template
 from viit_schemas.llm.lecture_material import LectureMaterialV1
 
 from viit_worker.delivery.alerts import Alert, Mailer
-from viit_worker.delivery.drive import DriveClient, clean_part, folder_parts
+from viit_worker.delivery.drive import SUPERSEDED, DriveClient, clean_part, folder_parts
 from viit_worker.delivery.forms import FormQuestion
 from viit_worker.deps import WorkerDeps
 from viit_worker.jobs import JobFailedError, fetch_all, fetch_one
@@ -511,6 +511,37 @@ async def render_output(
 
 
 # ---------------------------------------------------------------- deliver
+def drive_name(course_code: str, kind: str, version: int, topic: str | None) -> str:
+    """What + version, e.g. "TST101 Lesson plan v3", "TST101 Lecture notes - Stacks v1",
+    "TST101 Lecture notes - Stacks quiz v1", "TST101 Resources v2"."""
+    if kind in ("lecture_material", "quiz"):
+        what = f"Lecture notes - {topic}" if topic else "Lecture notes"
+        if kind == "quiz":
+            what += " quiz"
+    else:
+        what = LABELS[kind]
+    return clean_part(f"{course_code} {what} v{version}")
+
+
+async def supersede(
+    deps: WorkerDeps, drive: DriveClient, parts: list[str], file_ids: list[str | None]
+) -> int:
+    """Move older releases into <Section folder>/Superseded. Never deletes; a file that is
+    gone or cannot be moved is logged and skipped (the new release is already delivered)."""
+    ids = [f for f in file_ids if f]
+    if not ids:
+        return 0
+    target = await drive.ensure_folder([*parts, SUPERSEDED])
+    moved = 0
+    for file_id in ids:
+        try:
+            await drive.move(file_id, target)
+            moved += 1
+        except Exception as exc:  # the new release stays delivered either way
+            log.warning("output.supersede_failed", error=type(exc).__name__)
+    return moved
+
+
 async def deliver_output(
     deps: WorkerDeps,
     drive: DriveClient,
@@ -549,13 +580,12 @@ async def deliver_output(
             raise JobFailedError("OUTPUT_NOT_FOUND")
         if out["delivered_at"] is not None:
             return {"output_version_id": str(output_id), "delivered": False}
-        previous = await fetch_one(
-            conn,
-            "select drive_docx_file_id, drive_pdf_file_id from app.output_versions "
-            "where offering_id = %s and entity_type = %s and drive_pdf_file_id is not null "
-            "order by delivered_at desc limit 1",
-            (entity.offering_id, entity_type),
-        )
+        topic = None
+        if entity_type == "lecture_material":
+            m = await fetch_one(
+                conn, "select topic from app.lecture_materials where id = %s", (entity_id,)
+            )
+            topic = m["topic"] if m else None
         course, course_row = await load_course(conn, entity.offering_id)
         hod_emails = await fetch_all(
             conn,
@@ -579,23 +609,12 @@ async def deliver_output(
         pdf = await deps.storage.download(bucket, out["pdf_path"])
     except StorageError as exc:
         raise JobFailedError("STORAGE_UNAVAILABLE", transient=exc.status >= 500) from exc
-    name = clean_part(f"{course.code} {LABELS[entity_type]}")
+    name = drive_name(course.code, entity_type, entity_version, topic)
     try:
         folder_id = await drive.ensure_folder(parts)
-        docx_file = await drive.upload(
-            folder_id,
-            f"{name}.docx",
-            docx,
-            DOCX_MIME,
-            previous["drive_docx_file_id"] if previous else None,
-        )
-        pdf_file = await drive.upload(
-            folder_id,
-            f"{name}.pdf",
-            pdf,
-            PDF_MIME,
-            previous["drive_pdf_file_id"] if previous else None,
-        )
+        # always new files (never a revision over an older release)
+        docx_file = await drive.upload(folder_id, f"{name}.docx", docx, DOCX_MIME, None)
+        pdf_file = await drive.upload(folder_id, f"{name}.pdf", pdf, PDF_MIME, None)
     except JobFailedError:
         raise
     except Exception as exc:  # Drive/HTTP/OS errors: retry later
@@ -609,13 +628,35 @@ async def deliver_output(
             "drive_pdf_file_id = %s, drive_pdf_link = %s, delivered_at = now() where id = %s",
             (folder_path, docx_file.id, pdf_file.id, pdf_file.web_link, output_id),
         )
+        # older releases of the same thing (same topic for lecture notes) -> Superseded/
+        older = await fetch_all(
+            conn,
+            "select o.id, o.drive_docx_file_id, o.drive_pdf_file_id from app.output_versions o "
+            "left join app.lecture_materials m on m.id = o.entity_id "
+            "where o.offering_id = %s and o.entity_type = %s and o.id <> %s "
+            "and o.delivered_at is not null and o.drive_pdf_file_id is not null "
+            "and o.drive_folder_path = %s and (%s::text is null or m.topic = %s)",
+            (entity.offering_id, entity_type, output_id, folder_path, topic, topic),
+        )
+    superseded = await supersede(
+        deps,
+        drive,
+        parts,
+        [f for o in older for f in (o["drive_docx_file_id"], o["drive_pdf_file_id"])],
+    )
+    if older:
+        async with deps.pool.connection() as conn:
+            await conn.execute(
+                "update app.output_versions set drive_folder_path = %s where id = any(%s)",
+                ("/".join([*parts, SUPERSEDED]), [o["id"] for o in older]),
+            )
     await _audit(
         deps,
         "output.delivered",
         output_id,
         {
             "drive_folder_path": folder_path,
-            "new_revision": previous is not None,
+            "superseded_files": superseded,
             "entity_type": entity_type,
             "entity_version": entity_version,
         },
@@ -624,8 +665,16 @@ async def deliver_output(
     form_line = ""
     if entity_type == "lecture_material":
         form_link = await deliver_quiz_form(
-            deps, entity, folder_id, f"{name} quiz v{entity_version}"
+            deps, entity, folder_id, drive_name(course.code, "quiz", entity_version, topic)
         )
+        async with deps.pool.connection() as conn:  # older quizzes on the same topic
+            old_forms = await fetch_all(
+                conn,
+                "select form_id from app.lecture_materials where offering_id = %s and id <> %s "
+                "and topic = %s and form_id is not null",
+                (entity.offering_id, entity.id, topic),
+            )
+        await supersede(deps, drive, parts, [f["form_id"] for f in old_forms])
         form_line = f"Quiz (Google Form): {form_link}\n"
     recipients = sorted(
         {e for e in [course_row["faculty_email"], *(r["email"] for r in hod_emails)] if e}
@@ -639,7 +688,8 @@ async def deliver_output(
         subject=f"Released: {label} {course.code} section {course.section} (v{entity_version})",
         body=(
             f"The {label} for {course.code}, {course.academic_year}, section {course.section} "
-            f"(version {entity_version}) has been released.\n\n"
+            f"(version {entity_version}) {'have' if label.endswith('notes') else 'has'} "
+            "been released.\n\n"
             f"Drive (PDF): {pdf_file.web_link}\n"
             f"{form_line}"
             f"Studio: {app_link}\n"
@@ -686,11 +736,11 @@ async def deliver_resource_list(
             "where i.resource_list_id = %s and not i.removed order by u.number, i.position",
             (entity.id,),
         )
-        previous = await fetch_one(
+        older = await fetch_all(
             conn,
             "select sheet_file_id from app.resource_lists where offering_id = %s "
-            "and sheet_file_id is not null order by delivered_at desc limit 1",
-            (entity.offering_id,),
+            "and id <> %s and sheet_file_id is not null",
+            (entity.offering_id, entity.id),
         )
         course, course_row = await load_course(conn, entity.offering_id)
         hod_emails = await fetch_all(
@@ -728,9 +778,9 @@ async def deliver_resource_list(
         folder_id = await drive.ensure_folder(parts)
         sheet = await deps.sheets.write(
             folder_id,
-            clean_part(f"{course.code} Resources"),
+            drive_name(course.code, "resource_list", entity.version, None),
             sheet_rows,
-            previous["sheet_file_id"] if previous else None,
+            None,  # a new Sheet per released version, never an overwrite
         )
     except Exception as exc:
         log.warning("resources.sheet_failed", error=type(exc).__name__)
@@ -746,9 +796,10 @@ async def deliver_resource_list(
             "values ('worker', 'resources.delivered', 'resource_list', %s, %s)",
             (
                 str(entity.id),
-                Jsonb({"rows": len(sheet_rows), "new_revision": previous is not None}),
+                Jsonb({"rows": len(sheet_rows), "superseded_files": len(older)}),
             ),
         )
+    await supersede(deps, drive, parts, [o["sheet_file_id"] for o in older])
     recipients = sorted(
         {e for e in [course_row["faculty_email"], *(r["email"] for r in hod_emails)] if e}
     )
