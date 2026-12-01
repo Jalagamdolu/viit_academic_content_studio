@@ -10,6 +10,7 @@ import json
 import re
 import uuid
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -173,6 +174,7 @@ def run_worker(
     transport: Any,
     drive_root: Path,
     mailer: MemoryMailer | None = None,
+    days_ago: int = 0,
 ) -> Any:
     async def go() -> Any:
         pool = create_pool(WORKER_TEST_URL, min_size=1, max_size=3)
@@ -190,7 +192,12 @@ def run_worker(
             storage=STORAGE,
             converter=None,  # type: ignore[arg-type]
             llm=LlmClient(
-                transport=transport, store=PostgresCallStore(pool), run_token_budget=10**6
+                transport=transport,
+                store=PostgresCallStore(pool),
+                run_token_budget=10**6,
+                # a simulated daily-quota error is stamped before the last reset, so other
+                # tests on the shared database never see fake-model as used up
+                today=lambda: datetime.now(UTC) - timedelta(days=days_ago),
             ),
             checkpointer=create_checkpointer(cp),
             checkpointer_pool=cp,
@@ -217,7 +224,9 @@ def drive_root(tmp_path: Path) -> Path:
     return tmp_path / "drive"
 
 
-def generate(db_client: TestClient, transport: Any, drive_root: Path) -> tuple[str, dict[str, Any]]:
+def generate(
+    db_client: TestClient, transport: Any, drive_root: Path, days_ago: int = 0
+) -> tuple[str, dict[str, Any]]:
     sv = locked_syllabus()
     r = call(db_client, "faculty_a", "POST", f"/syllabus-versions/{sv}/resources/generate")
     assert r.status_code == 202, r.text
@@ -231,6 +240,7 @@ def generate(db_client: TestClient, transport: Any, drive_root: Path) -> tuple[s
         ),
         transport=transport,
         drive_root=drive_root,
+        days_ago=days_ago,
     )
     assert status == "done"
     view = call(db_client, "faculty_a", "GET", f"/syllabus-versions/{sv}/resources").json()
@@ -396,7 +406,8 @@ def test_curate_review_approve_release(
 def test_quota_used_up_offers_verified_candidates_unranked(
     db_client: TestClient, cleanup_queue: None, drive_root: Path
 ) -> None:
-    _, view = generate(db_client, RankFake(quota=True), drive_root)
+    # simulated quota errors are stamped two days ago (before the last reset)
+    _, view = generate(db_client, RankFake(quota=True), drive_root, days_ago=2)
     lst = view["current"]
     assert sorted(lst["unranked_units"]) == [u["index"] for u in lst["units"]]
     assert lst["items"] and all(i["removed"] and i["ai_score"] is None for i in lst["items"])

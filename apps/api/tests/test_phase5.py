@@ -248,6 +248,7 @@ def test_course_file_checklist_approval_and_delivery(
     cleanup_queue: None,
     worker: Callable[..., Any],
     drive_root: Path,
+    as_user: Callable[[str, str], list[tuple[Any, ...]]],
 ) -> None:
     sv = locked_syllabus()
     matrix = confirmed_matrix(db_client, sv)
@@ -341,3 +342,7 @@ def test_course_file_checklist_approval_and_delivery(
     assert nxt["version"] == cf["version"] + 1 and nxt["status"] == "draft"
     call(db_client, "faculty_a", "POST", f"/course-files/{nxt['id']}/refresh")
     assert json.dumps(nxt["checklist"])  # stored checklist present
+    # leave no open draft behind (the next run on the same database starts clean)
+    assert as_user(
+        "faculty_a", f"delete from app.course_files where id = '{nxt['id']}' returning id"
+    ) == [(uuid.UUID(nxt["id"]),)]
