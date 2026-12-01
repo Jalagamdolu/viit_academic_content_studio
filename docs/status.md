@@ -37,7 +37,9 @@ Every module has the same approval flow: faculty edit, HoD approves, and no one 
   Flash-Lite named a topic in 37 objectives against 34. No quality reason to prefer 3.6-flash
   for lesson plans; Flash-Lite is good enough as the fallback.
 - **Final end-to-end run (1 Dec, new offering TST102 B):** all 10 steps passed in the browser.
-  Screenshots are in `C:\Users\jalag\Downloads\final_run\`.
+  Screenshots are in `C:\Users\jalag\Downloads\final_run\`. Fixed after the run: the
+  course-file checklist now has a "Lecture material" section (not required; done once a
+  lecture is approved or released; rules v2).
 
 ## What runs on free tiers today
 - Gemini free key: a chain of 3.6-flash, 3.8-flash and two Flash-Lite models, synthetic data only.
