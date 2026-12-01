@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { apiGet } from '@/lib/api'
 
-export type EntityType = 'lesson_plan' | 'course_file'
+export type EntityType = 'lesson_plan' | 'course_file' | 'lecture_material'
 
 export type Output = {
   id: string
@@ -106,4 +106,5 @@ export type TemplateType = {
 export const TYPE_LABELS: Record<EntityType, string> = {
   lesson_plan: 'Lesson plan',
   course_file: 'Course file',
+  lecture_material: 'Lecture notes',
 }

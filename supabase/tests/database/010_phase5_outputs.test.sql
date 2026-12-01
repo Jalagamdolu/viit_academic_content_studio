@@ -118,8 +118,8 @@ select is(app.entity_state('course_file', 'cf000000-0000-4000-8000-000000000001'
   'entity_state knows course files');
 
 -- ================================================================ templates
-select is((select count(*)::int from app.templates where active and storage_path like 'repo:%'), 2,
-  'built-in placeholder templates are active for both types');
+select is((select count(*)::int from app.templates where active and storage_path like 'repo:%'), 3,
+  'built-in placeholder templates are active for every type (incl. lecture material)');
 select throws_ok($$insert into app.templates (name, version, storage_path, active, lint_passed)
   values ('course_file', 'v99', 'x.docx', true, false)$$, '23514', null,
   'a version that failed the lint cannot be active');

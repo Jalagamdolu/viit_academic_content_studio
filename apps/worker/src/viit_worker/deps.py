@@ -17,6 +17,7 @@ from viit_llm.transport import GoogleGenAITransport
 
 from viit_worker.delivery.alerts import Mailer, build_mailer
 from viit_worker.delivery.drive import DriveClient, build_drive_client
+from viit_worker.delivery.forms import FormsClient, build_forms_client
 from viit_worker.delivery.sheets import SheetsClient, build_sheets_client
 from viit_worker.resources.linkcheck import LinkChecker, user_agent
 from viit_worker.resources.sources import (
@@ -46,6 +47,7 @@ class WorkerDeps:
     link_checker: LinkChecker | None = None  # SSRF-guarded
     youtube: YouTubeClient | None = None  # videos.list (re-check, 30-day refresh)
     exam_pool: AsyncConnectionPool | None = None  # role worker_exam: the exam schema only
+    forms: FormsClient | None = None  # Module 3 quiz after release
 
 
 _deps: WorkerDeps | None = None
@@ -132,6 +134,7 @@ def build_deps(settings: Settings) -> WorkerDeps:
         drive=drive,
         mailer=build_mailer(settings),
         sheets=build_sheets_client(settings, drive),
+        forms=build_forms_client(settings, drive),
         resource_sources=sources,
         link_checker=LinkChecker(
             user_agent=ua,

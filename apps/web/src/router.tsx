@@ -16,6 +16,7 @@ import { AdminTemplatesPage } from '@/pages/AdminTemplatesPage'
 import { CourseFilePage } from '@/pages/CourseFilePage'
 import { ResourcesPage } from '@/pages/ResourcesPage'
 import { QuestionPaperPage, QuestionPapersPage } from '@/pages/QuestionPapersPage'
+import { LectureMaterialPage, MaterialsPage } from '@/pages/MaterialsPage'
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -39,6 +40,8 @@ export const router = createBrowserRouter([
           { path: '/offerings/:offeringId/course-file', element: <CourseFilePage /> },
           { path: '/offerings/:offeringId/question-papers', element: <QuestionPapersPage /> },
           { path: '/question-papers/:paperId', element: <QuestionPaperPage /> },
+          { path: '/offerings/:offeringId/materials', element: <MaterialsPage /> },
+          { path: '/lecture-materials/:materialId', element: <LectureMaterialPage /> },
         ],
       },
     ],

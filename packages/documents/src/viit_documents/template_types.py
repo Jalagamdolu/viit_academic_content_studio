@@ -15,10 +15,14 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-TemplateType = Literal["lesson_plan", "course_file", "question_paper"]
+TemplateType = Literal["lesson_plan", "course_file", "question_paper", "lecture_material"]
 # Admin-uploadable types. The question paper template lives in the repo only (sealed lane).
-AdminTemplateType = Literal["lesson_plan", "course_file"]
-TEMPLATE_TYPES: tuple[AdminTemplateType, ...] = ("lesson_plan", "course_file")
+AdminTemplateType = Literal["lesson_plan", "course_file", "lecture_material"]
+TEMPLATE_TYPES: tuple[AdminTemplateType, ...] = (
+    "lesson_plan",
+    "course_file",
+    "lecture_material",
+)
 
 
 class CourseInfo(BaseModel):
@@ -150,10 +154,56 @@ class QuestionPaperDoc(BaseModel):
     generated_on: str
 
 
+class NoteSectionRow(BaseModel):
+    heading: str
+    body: str
+    sources: str  # "S1, S3"
+
+
+class SlideRow(BaseModel):
+    no: str
+    title: str
+    bullets: list[str]
+
+
+class QuizRow(BaseModel):
+    no: str
+    question: str
+    options: list[str]  # "A. ...", "B. ..."
+    answer: str  # "B"
+    explanation: str
+
+
+class SourceRow(BaseModel):
+    key: str
+    document: str
+    page: str
+
+
+class LectureInfo(BaseModel):
+    topic: str
+    unit: str
+    version: str
+    status: str
+
+
+class LectureMaterialDoc(BaseModel):
+    course: CourseInfo
+    approval: ApprovalInfo
+    lecture: LectureInfo
+    notes: list[NoteSectionRow]
+    slides: list[SlideRow]
+    quiz: list[QuizRow]
+    sources: list[SourceRow]
+    generated_on: str
+    template_version: str = ""
+
+
 SCHEMAS: dict[TemplateType, type[BaseModel]] = {
     "lesson_plan": LessonPlanDoc,
     "course_file": CourseFileDoc,
     "question_paper": QuestionPaperDoc,
+    "lecture_material": LectureMaterialDoc,
 }
 
 # Placeholders every template of the type must use (else the lint refuses it).
@@ -163,6 +213,7 @@ REQUIRED: dict[TemplateType, frozenset[str]] = {
         {"course", "approval", "sections", "units", "course_outcomes", "co_po", "sessions"}
     ),
     "question_paper": frozenset({"course", "paper", "parts", "watermark"}),
+    "lecture_material": frozenset({"course", "lecture", "notes", "slides", "quiz", "sources"}),
 }
 
 
@@ -221,6 +272,25 @@ def sample_data(template_type: TemplateType) -> BaseModel:
         OutcomeRow(code="CO1", statement="Sample outcome one"),
         OutcomeRow(code="CO2", statement="Sample outcome two"),
     ]
+    if template_type == "lecture_material":
+        return LectureMaterialDoc(
+            course=_sample_course(),
+            approval=approval,
+            lecture=LectureInfo(topic="Sample topic", unit="1", version="1", status="approved"),
+            notes=[NoteSectionRow(heading="Sample heading", body="Sample text.", sources="S1")],
+            slides=[SlideRow(no="1", title="Sample slide", bullets=["Point one", "Point two"])],
+            quiz=[
+                QuizRow(
+                    no="1",
+                    question="Sample question?",
+                    options=["A. one", "B. two", "C. three", "D. four"],
+                    answer="B",
+                    explanation="Sample explanation.",
+                )
+            ],
+            sources=[SourceRow(key="S1", document="Sample notes.pdf", page="3")],
+            generated_on="01-07-2026",
+        )
     if template_type == "question_paper":
         return QuestionPaperDoc(
             course=_sample_course(),

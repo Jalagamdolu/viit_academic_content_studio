@@ -48,3 +48,6 @@ These details are **not invented** in code. Each has a `TODO(VIIT)` where it mat
 | 42 | VIIT's question paper template (header, instructions, OR-choices, signature lines). The repo ships a placeholder (`question_paper/v1`) | Module 2 | Waiting |
 | 43 | Who may download an approved paper besides the owner and HoD (exam cell? CoE?), and should release hand it to them? Today: owner + HoD only, nothing is delivered | Module 2 | Waiting |
 | 44 | Real question bank source and format (per course? shared?). Dev loads a synthetic CSV (`supabase/seed/exam.question_bank.csv`) | Module 2 | Waiting |
+| 45 | VIIT's lecture notes format (header, sections, quiz layout). The repo ships a placeholder (`lecture_material/v1`) | Module 3 | Waiting |
+| 46 | Expected size of lecture material: notes sections, slides per lecture, quiz questions (defaults in `viit_rules.materials`) | Module 3 | Waiting |
+| 47 | Are scanned course PDFs common? v1 reads the text layer only; scans are marked `no_text` (OCR via Gemini PDF input would cost per page) | Module 3 | Waiting |

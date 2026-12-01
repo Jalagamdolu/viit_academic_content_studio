@@ -119,6 +119,14 @@ enough for a couple of test runs, not for development (one lesson plan is ~5 cal
 extraction and CO–PO). Production must use the paid key (rule 7); the free tier also has
 different data-use terms.
 
+## Embeddings (Module 3)
+`LlmClient.embed(texts, model=..., dim=..., task_type=...)` batches 50 texts per request through the
+same transport, retries transient errors, honours the quota guard (a daily-quota 429 marks the
+embeddings model exhausted), and writes one `ops.llm_calls` row per request (`prompt_name =
+'embedding'`, `prompt_version = '<task_type>-<dim>'`, tokens estimated as characters / 4, price
+VERIFY). There is no chain for embeddings: changing the model means re-ingesting every PDF
+(vectors from different models are not comparable).
+
 ## Thinking level
 Gemini 3.x Flash uses `thinking_level` (https://ai.google.dev/gemini-api/docs/thinking):
 `gemini-3.8-flash` supports low / medium / high (default medium, no minimal);

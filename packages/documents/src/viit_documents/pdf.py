@@ -41,3 +41,9 @@ def read_text_layer(data: bytes, *, max_pages: int = 60) -> TextLayer:
         count = len(pages)
     text = "\n".join(parts)
     return TextLayer(text=text, chars=len(text.strip()), pages=count)
+
+
+def read_pages(data: bytes, *, max_pages: int = 300) -> list[str]:
+    """The text layer page by page (Module 3 ingest). Scanned pages come back empty."""
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        return [page.extract_text() or "" for page in pdf.pages[:max_pages]]

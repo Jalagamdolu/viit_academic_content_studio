@@ -37,6 +37,8 @@ PRICES: dict[str, tuple[Price, ...]] = {
     "gemini-3.5-flash-lite": (Price(date(2000, 1, 1), 0.30, 2.50),),
     # VERIFY: read from a summary of a truncated copy of the page, not the verbatim text.
     "gemini-3.1-flash-lite": (Price(date(2000, 1, 1), 0.25, 1.50),),
+    # Embeddings (Module 3), input only. VERIFY: from memory of the pricing page, not re-read.
+    "gemini-embedding-001": (Price(date(2000, 1, 1), 0.15, 0.0),),
     # Used only by tests with the fake client.
     "fake-model": (Price(date(2000, 1, 1), 1.00, 2.00),),
 }

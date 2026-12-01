@@ -28,6 +28,7 @@ from viit_api.routers import (
     departments,
     health,
     jobs,
+    materials,
     me,
     module1,
     offerings,
@@ -167,6 +168,7 @@ def create_app(
     app.include_router(outputs.router)
     app.include_router(resources.router)
     app.include_router(question_papers.router)
+    app.include_router(materials.router)
     app.include_router(templates.router)
     return app
 

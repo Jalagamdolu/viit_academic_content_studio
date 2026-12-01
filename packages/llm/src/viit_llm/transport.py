@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel
 
@@ -33,6 +33,19 @@ class Usage:
 class TransportResult:
     text: str
     usage: Usage
+
+
+@dataclass(frozen=True)
+class EmbedResult:
+    vectors: list[list[float]]
+    input_tokens: int  # estimated (characters / 4): the embeddings API reports no usage
+
+
+@runtime_checkable
+class EmbedTransport(Protocol):
+    async def embed(
+        self, *, model: str, texts: Sequence[str], dim: int, task_type: str
+    ) -> EmbedResult: ...
 
 
 class Transport(Protocol):
@@ -146,6 +159,35 @@ class GoogleGenAITransport:
         )
         return TransportResult(text=response.text or "", usage=usage)
 
+    async def embed(
+        self, *, model: str, texts: Sequence[str], dim: int, task_type: str
+    ) -> EmbedResult:
+        from google.genai import errors
+
+        types = self._types
+        config = types.EmbedContentConfig(output_dimensionality=dim, task_type=task_type)
+        contents: Any = list(texts)
+        try:
+            response = await self._client.aio.models.embed_content(
+                model=model, contents=contents, config=config
+            )
+        except errors.APIError as exc:
+            status = int(exc.code) if exc.code else None
+            quota = daily_quota_id(exc.details) if status == 429 else None
+            if quota:
+                raise DailyQuotaError(status, quota) from None
+            if status == 429 or (status is not None and status >= 500):
+                raise TransientTransportError(
+                    status, retry_after_from_details(exc.details)
+                ) from None
+            raise PermanentTransportError(status) from None
+        except Exception as exc:
+            if _is_timeout(exc):
+                raise TransientTransportError(None) from None
+            raise
+        vectors = [list(e.values or []) for e in (response.embeddings or [])]
+        return EmbedResult(vectors=vectors, input_tokens=sum(len(t) for t in texts) // 4)
+
 
 @dataclass
 class FakeTransport:
@@ -177,3 +219,33 @@ class FakeTransport:
         import json
 
         return TransportResult(text=json.dumps(item), usage=self.usage)
+
+
+def fake_vector(text: str, dim: int) -> list[float]:
+    """Deterministic bag-of-words vector for tests: texts sharing words are close."""
+    import hashlib
+    import math
+    import re
+
+    v = [0.0] * dim
+    for word in re.findall(r"[a-z0-9]+", text.lower()):
+        h = int.from_bytes(hashlib.sha256(word.encode()).digest()[:4], "big")
+        v[h % dim] += 1.0
+    norm = math.sqrt(sum(x * x for x in v)) or 1.0
+    return [x / norm for x in v]
+
+
+class FakeEmbedder:
+    """Test double for EmbedTransport (fake_vector per text)."""
+
+    def __init__(self) -> None:
+        self.batches: list[int] = []
+
+    async def embed(
+        self, *, model: str, texts: Sequence[str], dim: int, task_type: str
+    ) -> EmbedResult:
+        self.batches.append(len(texts))
+        return EmbedResult(
+            vectors=[fake_vector(t, dim) for t in texts],
+            input_tokens=sum(len(t) for t in texts) // 4,
+        )

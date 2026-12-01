@@ -234,11 +234,50 @@ def question_paper() -> DocumentType:
     return doc
 
 
+def lecture_material() -> DocumentType:
+    doc = _new_document("Lecture notes")
+    _course_block(doc)
+    doc.add_paragraph(
+        "Topic: {{ lecture.topic }} (unit {{ lecture.unit }}). Version {{ lecture.version }} "
+        "\u2013 {{ lecture.status }}."
+    )
+    doc.add_heading("Notes", level=2)
+    doc.add_paragraph("{%p for s in notes %}")
+    doc.add_heading("{{ s.heading }}", level=3)
+    doc.add_paragraph("{{ s.body }}")
+    doc.add_paragraph("Sources: {{ s.sources }}")
+    doc.add_paragraph("{%p endfor %}")
+    doc.add_heading("Slide outline", level=2)
+    doc.add_paragraph("{%p for sl in slides %}")
+    doc.add_paragraph("{{ sl.no }}. {{ sl.title }}")
+    doc.add_paragraph("{%p for b in sl.bullets %}")
+    doc.add_paragraph("\u2022 {{ b }}")
+    doc.add_paragraph("{%p endfor %}")
+    doc.add_paragraph("{%p endfor %}")
+    doc.add_heading("Quiz", level=2)
+    doc.add_paragraph("{%p for q in quiz %}")
+    doc.add_paragraph("{{ q.no }}. {{ q.question }}")
+    doc.add_paragraph("{%p for o in q.options %}")
+    doc.add_paragraph("    {{ o }}")
+    doc.add_paragraph("{%p endfor %}")
+    doc.add_paragraph("Answer: {{ q.answer }}. {{ q.explanation }}")
+    doc.add_paragraph("{%p endfor %}")
+    _table(
+        doc,
+        ["Key", "Document", "Page"],
+        "s in sources",
+        ["{{ s.key }}", "{{ s.document }}", "{{ s.page }}"],
+    )
+    doc.add_paragraph("Generated on {{ generated_on }}.")
+    return doc
+
+
 def main() -> None:
     for name, build in (
         ("lesson_plan", lesson_plan),
         ("course_file", course_file),
         ("question_paper", question_paper),
+        ("lecture_material", lecture_material),
     ):
         path = ROOT / name / "v1" / "template.docx"
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -30,10 +30,11 @@ from viit_api.routers.syllabus import storage_of
 
 router = APIRouter(tags=["outputs"])
 
-EntityType = Literal["lesson_plan", "course_file"]
+EntityType = Literal["lesson_plan", "course_file", "lecture_material"]
 ENTITY_TABLES: dict[str, str] = {
     "lesson_plan": "app.lesson_plans",
     "course_file": "app.course_files",
+    "lecture_material": "app.lecture_materials",
 }
 
 

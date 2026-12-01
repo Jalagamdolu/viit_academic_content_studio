@@ -31,7 +31,7 @@ import asyncio
 import random
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -57,7 +57,7 @@ from viit_llm.models import resolve_thinking_level
 from viit_llm.pricing import cost_usd
 from viit_llm.prompts import PromptRef
 from viit_llm.store import CallStore, LlmCallRecord
-from viit_llm.transport import FilePart, Transport, TransportResult
+from viit_llm.transport import EmbedTransport, FilePart, Transport, TransportResult
 
 log = get_logger("viit_llm")
 
@@ -88,6 +88,15 @@ def model_chain(model: str, fallback: str | None, chain: Sequence[str] | None) -
     """The ordered, de-duplicated chain for a call."""
     models = list(chain) if chain else [model, *([fallback] if fallback else [])]
     return list(dict.fromkeys(m for m in models if m))
+
+
+@dataclass(frozen=True)
+class EmbedResultRef:
+    vectors: list[list[float]]
+    call_id: int
+
+
+EMBED_BATCH = 50  # texts per embeddings request
 
 
 @dataclass(frozen=True)
@@ -126,8 +135,11 @@ class LlmClient:
         rng: random.Random | None = None,
         today: Callable[[], datetime] = lambda: datetime.now(UTC),
         max_concurrency: int = DEFAULT_MAX_CONCURRENCY,
+        embedder: EmbedTransport | None = None,
     ) -> None:
         self._transport = transport
+        # embeddings (Module 3): the same Gemini client unless a test passes its own
+        self._embedder = embedder or (transport if isinstance(transport, EmbedTransport) else None)
         self._store = store
         self._budget = run_token_budget
         self._max_attempts = max_attempts
@@ -431,6 +443,102 @@ class LlmClient:
                 )
                 log.warning("llm.rejected", status=exc.status, **ctx)
                 raise LlmError(LLM_REQUEST_REJECTED, f"status {exc.status}") from None
+
+    async def embed(
+        self,
+        texts: Sequence[str],
+        *,
+        model: str,
+        dim: int,
+        workflow_id: UUID | None,
+        node: str,
+        item_key: str = "",
+        task_type: str = "RETRIEVAL_DOCUMENT",
+    ) -> EmbedResultRef:
+        """Embed `texts` (batched). One ops.llm_calls row per request (prompt "embedding"),
+        tokens estimated from characters. Retries transient errors like `generate`; a
+        daily-quota error marks the model exhausted and raises LLM_QUOTA_EXHAUSTED."""
+        if self._embedder is None or not model:
+            raise LlmError(LLM_NOT_CONFIGURED, "no embeddings model configured")
+        await self._load_exhausted()
+        ctx = {"workflow_id": str(workflow_id), "node": node, "model": model}
+        vectors: list[list[float]] = []
+        last_id = 0
+        for start in range(0, len(texts), EMBED_BATCH):
+            batch = list(texts[start : start + EMBED_BATCH])
+            record = LlmCallRecord(
+                workflow_id=workflow_id,
+                node=node,
+                item_key=f"{item_key}#{start // EMBED_BATCH}",
+                attempt=1,
+                model=model,
+                requested_model=model,
+                prompt_name="embedding",
+                prompt_version=f"{task_type.lower()}-{dim}",
+                created_at=self._today(),
+            )
+            if self._is_exhausted(model):
+                raise LlmError(LLM_QUOTA_EXHAUSTED, "the embeddings model is out of daily quota")
+            retries = 0
+            started = time.perf_counter()
+            while True:
+                try:
+                    async with self._slots:
+                        result = await self._embedder.embed(
+                            model=model, texts=batch, dim=dim, task_type=task_type
+                        )
+                    break
+                except TransientTransportError as exc:
+                    retries += 1
+                    if retries >= self._max_attempts:
+                        await self._store.record(
+                            replace(record, error_code=LLM_UNAVAILABLE, retry_count=retries)
+                        )
+                        raise LlmError(
+                            LLM_UNAVAILABLE, f"status {exc.status}", transient=True
+                        ) from None
+                    await self._sleep(self._backoff(retries, exc.retry_after_s))
+                except DailyQuotaError:
+                    self._mark_exhausted(model)
+                    await self._store.record(
+                        replace(record, error_code=LLM_QUOTA_EXHAUSTED, retry_count=retries)
+                    )
+                    log.warning("llm.quota_exhausted", **ctx)
+                    raise LlmError(
+                        LLM_QUOTA_EXHAUSTED, "the embeddings model is out of daily quota"
+                    ) from None
+                except PermanentTransportError as exc:
+                    await self._store.record(
+                        replace(record, error_code=LLM_REQUEST_REJECTED, retry_count=retries)
+                    )
+                    raise LlmError(LLM_REQUEST_REJECTED, f"status {exc.status}") from None
+            valid = len(result.vectors) == len(batch) and all(len(v) == dim for v in result.vectors)
+            try:
+                cost = cost_usd(
+                    model,
+                    input_tokens=result.input_tokens,
+                    output_tokens=0,
+                    thinking_tokens=0,
+                    on=self._today().date(),
+                )
+            except LlmError:
+                cost = 0.0  # no verified price yet (docs/llm.md)
+            last_id = await self._store.record(
+                replace(
+                    record,
+                    input_tokens=result.input_tokens,
+                    latency_ms=int((time.perf_counter() - started) * 1000),
+                    cost_usd=cost,
+                    schema_valid=valid,
+                    error_code=None if valid else LLM_INVALID_JSON,
+                    retry_count=retries,
+                )
+            )
+            if not valid:
+                raise LlmError(LLM_INVALID_JSON, "the embeddings response had the wrong shape")
+            vectors.extend(result.vectors)
+        log.info("llm.embed", texts=len(texts), call_id=last_id, **ctx)
+        return EmbedResultRef(vectors=vectors, call_id=last_id)
 
     def _backoff(self, attempt: int, retry_after_s: float | None) -> float:
         if retry_after_s is not None:

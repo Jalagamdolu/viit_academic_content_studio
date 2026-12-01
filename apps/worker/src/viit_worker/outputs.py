@@ -31,14 +31,27 @@ from viit_documents.mapping import (
     SourceSession,
     SourceSlot,
     SourceUnit,
+    approval_info,
     course_file_doc,
+    course_info,
+    fmt_date,
     lesson_plan_doc,
 )
 from viit_documents.render import RenderError, render_docx
+from viit_documents.template_types import (
+    LectureInfo,
+    LectureMaterialDoc,
+    NoteSectionRow,
+    QuizRow,
+    SlideRow,
+    SourceRow,
+)
 from viit_documents.templates import is_repo_path, read_repo_template
+from viit_schemas.llm.lecture_material import LectureMaterialV1
 
 from viit_worker.delivery.alerts import Alert, Mailer
 from viit_worker.delivery.drive import DriveClient, clean_part, folder_parts
+from viit_worker.delivery.forms import FormQuestion
 from viit_worker.deps import WorkerDeps
 from viit_worker.jobs import JobFailedError, fetch_all, fetch_one
 
@@ -51,11 +64,13 @@ LABELS: dict[str, str] = {
     "lesson_plan": "Lesson plan",
     "course_file": "Course file",
     "resource_list": "Resources",
+    "lecture_material": "Lecture notes",
 }
 APP_PATHS: dict[str, str] = {
     "lesson_plan": "/lesson-plans/{id}",
     "course_file": "/offerings/{offering_id}/course-file",
     "resource_list": "/resource-lists/{id}",
+    "lecture_material": "/lecture-materials/{id}",
 }
 
 
@@ -78,6 +93,7 @@ async def load_entity(conn: Conn, entity_type: str, entity_id: UUID) -> Entity |
         "lesson_plan": "app.lesson_plans",
         "course_file": "app.course_files",
         "resource_list": "app.resource_lists",
+        "lecture_material": "app.lecture_materials",
     }.get(entity_type)
     if table is None:
         raise JobFailedError("UNSUPPORTED_ENTITY")
@@ -234,6 +250,8 @@ async def build_document(conn: Conn, entity: Entity, template_version: str) -> A
             generated_on=today,
             template_version=template_version,
         )
+    if entity.type == "lecture_material":
+        return await lecture_material_doc(conn, entity, course, approval, today, template_version)
     cf = await fetch_one(
         conn,
         "select f.syllabus_version_id, f.co_po_matrix_id, f.lesson_plan_id, f.checklist, "
@@ -269,6 +287,101 @@ async def build_document(conn: Conn, entity: Entity, template_version: str) -> A
         generated_on=today,
         template_version=template_version,
     )
+
+
+async def lecture_material_doc(
+    conn: Conn,
+    entity: Entity,
+    course: SourceCourse,
+    approval: SourceApproval,
+    today: dt.date,
+    template_version: str,
+) -> LectureMaterialDoc:
+    m = await fetch_one(
+        conn,
+        "select m.topic, m.content, m.sources, u.number as unit_number "
+        "from app.lecture_materials m left join app.units u on u.id = m.unit_id where m.id = %s",
+        (entity.id,),
+    )
+    if m is None:
+        raise JobFailedError("ENTITY_NOT_FOUND")
+    content = LectureMaterialV1.model_validate(m["content"])
+    letters = "ABCDEF"
+    return LectureMaterialDoc(
+        course=course_info(course),
+        approval=approval_info(approval),
+        lecture=LectureInfo(
+            topic=m["topic"],
+            unit=str(m["unit_number"] or "-"),
+            version=str(entity.version),
+            status=entity.status,
+        ),
+        notes=[
+            NoteSectionRow(heading=n.heading, body=n.body, sources=", ".join(n.cites))
+            for n in content.notes
+        ],
+        slides=[
+            SlideRow(no=str(i + 1), title=sl.title, bullets=sl.bullets)
+            for i, sl in enumerate(content.slides)
+        ],
+        quiz=[
+            QuizRow(
+                no=str(i + 1),
+                question=q.question,
+                options=[f"{letters[k]}. {o}" for k, o in enumerate(q.options)],
+                answer=letters[q.answer_index] if 0 <= q.answer_index < len(q.options) else "-",
+                explanation=q.explanation,
+            )
+            for i, q in enumerate(content.quiz)
+        ],
+        sources=[
+            SourceRow(
+                key=src["key"], document=src["source_title"], page=str(src.get("page") or "-")
+            )
+            for src in m["sources"]
+        ],
+        generated_on=fmt_date(today),
+        template_version=template_version,
+    )
+
+
+async def deliver_quiz_form(
+    deps: WorkerDeps, entity: Entity, folder_id: str, title: str
+) -> str | None:
+    """Module 3: the released quiz as a Google Form in the same Drive folder (once per version)."""
+    if deps.forms is None:
+        raise JobFailedError("FORMS_NOT_CONFIGURED")
+    async with deps.pool.connection() as conn:
+        m = await fetch_one(
+            conn, "select content, form_link from app.lecture_materials where id = %s", (entity.id,)
+        )
+    if m is None:
+        raise JobFailedError("ENTITY_NOT_FOUND")
+    if m["form_link"]:
+        return str(m["form_link"])
+    content = LectureMaterialV1.model_validate(m["content"])
+    questions = [
+        FormQuestion(
+            question=q.question,
+            options=q.options,
+            answer_index=q.answer_index,
+            explanation=q.explanation,
+        )
+        for q in content.quiz
+    ]
+    try:
+        form = await deps.forms.create_quiz(folder_id, title, questions)
+    except Exception as exc:  # Forms/HTTP errors: retry later
+        log.warning("output.forms_failed", error=type(exc).__name__)
+        raise JobFailedError("FORMS_UNAVAILABLE", transient=True) from exc
+    async with deps.pool.connection() as conn:
+        await conn.execute(
+            "update app.lecture_materials set form_id = %s, form_link = %s, delivered_at = now() "
+            "where id = %s",
+            (form.id, form.web_link, entity.id),
+        )
+    await _audit(deps, "output.form_created", entity.id, {"questions": len(questions)})
+    return form.web_link
 
 
 # ---------------------------------------------------------------- render
@@ -508,6 +621,12 @@ async def deliver_output(
         },
     )
 
+    form_line = ""
+    if entity_type == "lecture_material":
+        form_link = await deliver_quiz_form(
+            deps, entity, folder_id, f"{name} quiz v{entity_version}"
+        )
+        form_line = f"Quiz (Google Form): {form_link}\n"
     recipients = sorted(
         {e for e in [course_row["faculty_email"], *(r["email"] for r in hod_emails)] if e}
     )
@@ -522,6 +641,7 @@ async def deliver_output(
             f"The {label} for {course.code}, {course.academic_year}, section {course.section} "
             f"(version {entity_version}) has been released.\n\n"
             f"Drive (PDF): {pdf_file.web_link}\n"
+            f"{form_line}"
             f"Studio: {app_link}\n"
         ),
     )

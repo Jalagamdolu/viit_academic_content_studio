@@ -71,6 +71,9 @@ export function OfferingSyllabusPage() {
         </Link>{' '}
         <Link to={`/offerings/${offeringId}/question-papers`} className="text-sm underline">
           Question papers →
+        </Link>{' '}
+        <Link to={`/offerings/${offeringId}/materials`} className="text-sm underline">
+          Lecture material →
         </Link>
       </div>
 
