@@ -32,7 +32,7 @@ from viit_worker.delivery.alerts import MemoryMailer
 from viit_worker.deps import WorkerDeps
 from viit_worker.tasks.papers import process_paper_generate, process_paper_render
 
-from .conftest import OFFERING_A, STORAGE, TEST_QUEUE, WORKER_TEST_URL
+from .conftest import OFFERING_A, STORAGE, TEST_DATABASE_URL, TEST_QUEUE, WORKER_TEST_URL
 from .test_module1_api import call, cleanup_queue, locked_syllabus
 from .test_phase5 import queued
 
@@ -290,9 +290,9 @@ def test_paper_sealed_lane_end_to_end(
         assert d.headers["content-type"] == "application/pdf"
         assert d.headers["cache-control"] == "no-store"
         reader = PdfReader(io.BytesIO(d.content))
-        annots: Any = reader.pages[0]["/Annots"]
-        stamps = [str(a.get_object().get("/Contents")) for a in annots]
-        assert any(f"downloaded by {email}" in s and "download #" in s for s in stamps)
+        text = reader.pages[0].extract_text()  # drawn into the page, not an annotation
+        assert f"downloaded by {email}" in text and "download #" in text
+        assert "/Annots" not in reader.pages[0]
     assert (
         call(db_client, "faculty_b", "GET", f"/question-papers/{paper_id}/download").status_code
         == 404
@@ -331,3 +331,57 @@ def test_paper_sealed_lane_end_to_end(
     )
     out, err = capfd.readouterr()
     assert SENTINEL not in out and SENTINEL not in err
+
+
+def test_worker_refuses_a_real_paper_on_a_free_key(
+    db_client: TestClient, cleanup_queue: None
+) -> None:
+    """Enqueued straight into the database (bypassing the API guard): the worker parks it
+    before any Gemini call."""
+    sv = locked_syllabus()
+    bp = blueprint_id(db_client)
+    with psycopg.connect(TEST_DATABASE_URL) as conn, conn.transaction():
+        conn.execute("set local role authenticated")
+        conn.execute(
+            "select set_config('request.jwt.claims', %s, true)", (json.dumps({"sub": FA}),)
+        )
+        key = f"paper-real:{uuid.uuid4()}"
+        row = conn.execute(
+            "select execution_id from app.enqueue_job('viit:paper_generate', %s, %s, %s, %s, %s)",
+            (
+                OFFERING_A,
+                json.dumps(
+                    {
+                        "offering_id": OFFERING_A,
+                        "syllabus_version_id": sv,
+                        "blueprint_id": bp,
+                        "synthetic": "false",
+                    }
+                ),
+                key,
+                key,
+                TEST_QUEUE,
+            ),
+        ).fetchone()
+    assert row is not None
+    ex = str(row[0])
+    (args,) = sql(
+        "select args from procrastinate.procrastinate_jobs where args->>'execution_id' = %s", ex
+    )[0]
+    fake = PaperFake()
+    status = run_worker(
+        lambda d: process_paper_generate(
+            d,
+            execution_id=uuid.UUID(ex),
+            offering_id=uuid.UUID(args["offering_id"]),
+            syllabus_version_id=uuid.UUID(args["syllabus_version_id"]),
+            blueprint_id=uuid.UUID(args["blueprint_id"]),
+            synthetic=args["synthetic"] == "true",  # exactly as the task parses it
+        ),
+        fake,
+    )
+    assert status == "needs_attention" and fake.calls == []
+    assert sql(
+        "select status::text, error_code from ops.workflow_executions where id = %s", ex
+    ) == [("needs_attention", "REAL_PAPER_NEEDS_PAID_KEY")]
+    assert sql("select count(*) from ops.llm_calls where workflow_id = %s", ex) == [(0,)]

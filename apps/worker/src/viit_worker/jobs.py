@@ -21,7 +21,10 @@ from viit_worker.deps import WorkerDeps
 log = get_logger("viit_worker.jobs")
 
 # Failures that park the job as needs_attention instead of retrying or failing it.
-PARK_CODES = frozenset({LLM_QUOTA_EXHAUSTED})
+REAL_PAPER_NEEDS_PAID_KEY = "REAL_PAPER_NEEDS_PAID_KEY"
+# Parked (needs_attention), never retried: an empty quota, or a real question paper on a
+# free key (rule 7; the API refuses it too, this is the worker's own guard).
+PARK_CODES = frozenset({LLM_QUOTA_EXHAUSTED, REAL_PAPER_NEEDS_PAID_KEY})
 
 
 class JobFailedError(RuntimeError):

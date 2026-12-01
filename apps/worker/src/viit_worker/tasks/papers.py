@@ -26,6 +26,7 @@ from viit_rules.blueprint import BlueprintSpec
 
 from viit_worker.deps import WorkerDeps, get_deps
 from viit_worker.jobs import (
+    REAL_PAPER_NEEDS_PAID_KEY,
     JobFailedError,
     JobOutcome,
     RetryableJobError,
@@ -59,6 +60,9 @@ async def process_paper_generate(
     job_attempts: int = 0,
 ) -> str:
     async def work() -> JobOutcome:
+        # Rule 7, enforced here too (not only in the API): before any Gemini call.
+        if not synthetic and deps.settings.gemini_key_tier != "paid":
+            raise JobFailedError(REAL_PAPER_NEEDS_PAID_KEY)
         values = await run_question_paper(
             deps,
             execution_id=execution_id,

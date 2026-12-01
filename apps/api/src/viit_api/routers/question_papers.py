@@ -18,8 +18,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
-from pypdf import PdfReader, PdfWriter
-from pypdf.annotations import FreeText
+from pypdf import PageObject, PdfReader, PdfWriter
 from viit_core.db import fetch_all, fetch_one
 from viit_core.storage import StorageError
 from viit_rules.blueprint import BlueprintSpec, PaperQuestion, check_paper
@@ -443,23 +442,50 @@ async def release(
     )
 
 
+def _stamp_page(width: float, height: float, text: str) -> PageObject:
+    """A transparent page that draws `text` (dark red, Helvetica 8pt) in the header and
+    footer bands and once diagonally across the middle; merged INTO each page's content,
+    so every viewer and printer shows it (annotations can be hidden or stripped)."""
+    safe = text.encode("latin-1", "replace").decode("latin-1")
+    safe = safe.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    ops = [
+        "q 0.63 0 0 rg BT /F1 8 Tf",
+        f"1 0 0 1 24 12 Tm ({safe}) Tj",
+        f"1 0 0 1 24 {height - 20:.0f} Tm ({safe}) Tj",
+        "ET Q",
+        "q 0.63 0 0 rg /GS1 gs BT /F1 14 Tf",
+        f"0.7071 0.7071 -0.7071 0.7071 {width * 0.12:.0f} {height * 0.2:.0f} Tm ({safe}) Tj",
+        "ET Q",
+    ]
+    stream = "\n".join(ops).encode("latin-1")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] "
+        b"/Resources << /Font << /F1 4 0 R >> /ExtGState << /GS1 << /ca 0.25 >> >> >> "
+        b"/Contents 5 0 R >>" % (round(width), round(height)),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for n, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % n + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 6\n0000000000 65535 f \n"
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % xref
+    return PdfReader(io.BytesIO(bytes(out))).pages[0]
+
+
 def watermark_pdf(pdf: bytes, text: str) -> bytes:
-    """Stamp `text` on every page (a FreeText annotation) and in the document metadata."""
+    """Draw `text` into every page's content (header, footer, faint diagonal) and record it
+    in the document metadata."""
     writer = PdfWriter(clone_from=PdfReader(io.BytesIO(pdf)))
-    for n, page in enumerate(writer.pages):
-        width = float(page.mediabox.width)
-        for y in (8, float(page.mediabox.height) - 28):  # footer and header bands
-            writer.add_annotation(
-                page_number=n,
-                annotation=FreeText(
-                    text=text,
-                    rect=(24, y, width - 24, y + 18),
-                    font_size="8pt",
-                    font_color="a00000",
-                    border_color=None,
-                    background_color="ffffff",
-                ),
-            )
+    for page in writer.pages:
+        box = page.mediabox
+        page.merge_page(_stamp_page(float(box.width), float(box.height), text))
     writer.add_metadata({"/Subject": text})
     out = io.BytesIO()
     writer.write(out)

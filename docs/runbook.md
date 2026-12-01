@@ -57,6 +57,30 @@ npx supabase stop
 - **Real question papers** need `GEMINI_KEY_TIER=paid` (rule 7). Never set it on a free key.
 
 ## Backups (rule 8)
-Database **and** storage buckets (`course-files`, `sealed-papers`). `infra/scripts/backup.sh`
-is still a placeholder: until it exists, rely on Supabase backups for the database and copy
-the buckets manually. See `docs/deploy-checklist.md`.
+Database **and** files. Run from the repo root (Git Bash or WSL), with the local stack up:
+```sh
+infra/scripts/backup.sh                       # dev database `postgres` -> var/backups/<UTC ts>/
+infra/scripts/restore.sh var/backups/<ts> --target viit_restore   # into a FRESH database
+```
+- A backup holds `db.dump` (data of schemas app, ops, exam, procrastinate), `auth.dump`
+  (auth.users + identities, which profiles depend on), `files/<bucket>/...` (every private
+  bucket, incl. `sealed-papers`) and `manifest.json` (row count per table, sha256 per file).
+- Restore builds a fresh database from `supabase/migrations`, loads the data, and checks
+  every row count and file hash against the manifest (exit 1 on any mismatch). It refuses
+  `--target postgres` unless `--allow-dev`. `--upload` also puts the files back into Storage.
+- **The folder contains exam data.** The scripts print counts and hashes only, never rows or
+  sealed file names. `var/` is git-ignored; move backups off the VM encrypted (where: VIIT).
+- Tested: `apps/api/tests/test_ops_scripts.py` (backup -> fresh DB -> restore -> counts match).
+
+## Users and roles from a CSV
+```sh
+infra/scripts/import_users people.csv            # dry run: prints what would change
+infra/scripts/import_users people.csv --apply    # writes (one transaction)
+```
+- Header `email,name,department,role`; role is faculty, hod, iqac or admin; department is a
+  code from `app.departments` (required for faculty and hod, empty = institution-wide).
+  One row per role (repeat the email for hod + faculty).
+- Any unknown role or department, a bad email, or (when `ALLOWED_EMAIL_DOMAIN` is set) another
+  domain rejects the whole file; nothing is written.
+- Idempotent: existing users and roles are kept as they are; nothing is ever removed (remove a
+  role with a reviewed SQL change). New people sign in with Google using the same email.

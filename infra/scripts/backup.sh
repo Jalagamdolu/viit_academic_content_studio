@@ -1,7 +1,6 @@
 #!/usr/bin/env sh
-# Backup = database dump AND storage files (rule 8). Placeholder.
-# TODO(phase-2+): pg_dump of app/ops/exam/procrastinate + copy of private buckets,
-# encrypted, to an off-VM location agreed with VIIT.
+# Backup = database dump AND storage files (rule 8). See docs/runbook.md and backup.py.
+#   infra/scripts/backup.sh [--db postgres]   -> var/backups/<UTC timestamp>/
 set -eu
-echo "backup.sh: not implemented yet" >&2
-exit 1
+cd "$(dirname "$0")/../.."
+exec uv run python infra/scripts/backup.py backup "$@"
