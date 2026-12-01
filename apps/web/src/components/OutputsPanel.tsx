@@ -10,7 +10,7 @@ import { type EntityType, useOutputs } from '@/lib/outputs'
 export function OutputsPanel({ entityType, entityId }: { entityType: EntityType; entityId: string }) {
   const outputs = useOutputs(entityType, entityId)
   const download = useMutation({
-    mutationFn: ({ id, format }: { id: string; format: 'pdf' | 'docx' }) =>
+    mutationFn: ({ id, format }: { id: string; format: 'pdf' | 'docx' | 'answer_key_pdf' | 'answer_key_docx' }) =>
       apiGet<{ url: string }>(`/outputs/${id}/download?format=${format}`),
     onSuccess: (r) => window.open(r.url, '_blank', 'noopener'),
   })
@@ -38,6 +38,17 @@ export function OutputsPanel({ entityType, entityId }: { entityType: EntityType;
             {o.has_pdf && (
               <Button size="sm" variant="outline" disabled={download.isPending} onClick={() => download.mutate({ id: o.id, format: 'pdf' })}>
                 PDF
+              </Button>
+            )}
+            {o.has_answer_key && (
+              <Button
+                size="sm"
+                variant="outline"
+                title="Quiz answers: faculty and HoD only; never sent to Drive or Forms"
+                disabled={download.isPending}
+                onClick={() => download.mutate({ id: o.id, format: 'answer_key_pdf' })}
+              >
+                Answer key (PDF)
               </Button>
             )}
             {o.delivered_at ? (

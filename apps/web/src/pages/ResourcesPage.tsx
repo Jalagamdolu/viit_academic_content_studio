@@ -47,6 +47,7 @@ type ResourceList = {
   can_submit: boolean
   can_review: boolean
   can_release: boolean
+  approvals: { to_state: string; comment: string | null; created_at: string; actor_name: string | null }[]
 }
 type View = {
   syllabus_version_id: string
@@ -188,6 +189,7 @@ export function ResourcesPage() {
   }, [finished])
 
   const list = view.data?.current
+  const lastChangeRequest = [...(list?.approvals ?? [])].reverse().find((a) => a.to_state === 'changes_requested')
   const generate = useMutation({
     mutationFn: () => apiSend<{ job_id: string }>('POST', `/syllabus-versions/${versionId}/resources/generate`),
     onSuccess: (r) => setJobId(r.job_id),
@@ -229,6 +231,14 @@ export function ResourcesPage() {
           Free resources found for each unit. Every link was checked before it is shown. Tick the ones to keep.
         </p>
       </div>
+      {list?.status === 'changes_requested' && lastChangeRequest && (
+        <div role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-medium">
+            Changes requested{lastChangeRequest.actor_name ? ` by ${lastChangeRequest.actor_name}` : ''}
+          </p>
+          {lastChangeRequest.comment && <p className="whitespace-pre-wrap">{lastChangeRequest.comment}</p>}
+        </div>
+      )}
       {[generate.error, edit.error, add.error, recheck.error, act.error, job.error].map((e, k) => (e ? <ErrorNotice key={k} error={e} /> : null))}
       {shownJobId && job.data && <JobStatus job={job.data} />}
       {view.data.can_generate && (
@@ -306,6 +316,20 @@ export function ResourcesPage() {
             />
           ))}
         </>
+      )}
+      {list && list.approvals.length > 0 && (
+        <div className="space-y-1 text-sm">
+          <h2 className="font-medium">History</h2>
+          <ul className="text-muted-foreground">
+            {list.approvals.map((a, k) => (
+              <li key={k}>
+                {a.created_at.slice(0, 16).replace('T', ' ')}: {a.to_state.replace('_', ' ')}
+                {a.actor_name ? ` by ${a.actor_name}` : ''}
+                {a.comment ? ` — "${a.comment}"` : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   )

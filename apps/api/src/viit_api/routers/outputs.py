@@ -48,6 +48,7 @@ class OutputOut(BaseModel):
     created_at: datetime
     has_docx: bool
     has_pdf: bool
+    has_answer_key: bool = False  # lecture notes: faculty/HoD-only quiz key (never on Drive)
     drive_pdf_link: str | None
     drive_folder_path: str | None
     delivered_at: datetime | None
@@ -93,6 +94,7 @@ async def list_outputs(entity_type: EntityType, entity_id: UUID, ctx: Ctx) -> li
         ctx.conn,
         "select id, entity_type::text as entity_type, entity_id, version, template_version, "
         "created_at, docx_path is not null as has_docx, pdf_path is not null as has_pdf, "
+        "answer_key_pdf_path is not null as has_answer_key, "
         "drive_pdf_link, drive_folder_path, delivered_at from app.output_versions "
         "where entity_type = %s and entity_id = %s order by version desc, created_at desc",
         (entity_type, entity_id),
@@ -102,19 +104,38 @@ async def list_outputs(entity_type: EntityType, entity_id: UUID, ctx: Ctx) -> li
 
 @router.get("/outputs/{output_id}/download", response_model=DownloadUrl)
 async def download_output(
-    output_id: UUID, request: Request, ctx: Ctx, format: Literal["pdf", "docx"] = "pdf"
+    output_id: UUID,
+    request: Request,
+    ctx: Ctx,
+    format: Literal["pdf", "docx", "answer_key_pdf", "answer_key_docx"] = "pdf",
 ) -> DownloadUrl:
     row = await fetch_one(
         ctx.conn,
-        "select id, entity_type::text as entity_type, entity_id, docx_path, pdf_path "
-        "from app.output_versions where id = %s",
+        "select id, entity_type::text as entity_type, entity_id, docx_path, pdf_path, "
+        "answer_key_docx_path, answer_key_pdf_path from app.output_versions where id = %s",
         (output_id,),
     )
     if row is None:  # RLS hides outputs the caller may not read
         raise not_found()
     entity = await _entity(ctx, row["entity_type"], row["entity_id"])
     authorize(ctx.user, Action.READ, _output_resource(entity))
-    path = row["docx_path"] if format == "docx" else row["pdf_path"]
+    if format.startswith("answer_key"):
+        # the owner faculty and their HoD only (no state: read-only roles never qualify)
+        authorize(
+            ctx.user,
+            Action.READ,
+            Resource(
+                Kind.COURSE_CONTENT,
+                department_id=entity["department_id"],
+                owner_id=entity["faculty_id"],
+            ),
+        )
+    path = {
+        "pdf": row["pdf_path"],
+        "docx": row["docx_path"],
+        "answer_key_pdf": row["answer_key_pdf_path"],
+        "answer_key_docx": row["answer_key_docx_path"],
+    }[format]
     if path is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "This file is not ready yet.")
     settings = request.app.state.settings

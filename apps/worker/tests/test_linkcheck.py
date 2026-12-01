@@ -330,3 +330,28 @@ def test_refused_urls_are_stored_as_blocked(resource_list: str) -> None:
         "example.org",
         "redirects-to-private.example.org",
     ]
+
+
+def test_one_network_error_is_retried_before_unreachable() -> None:
+    calls = {"n": 0}
+
+    def flaky(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise httpx.ConnectError("connection reset", request=request)
+        return httpx.Response(200)
+
+    lc, _ = checker(flaky)
+    result = run(lc, "https://example.org/page")
+    assert result.status == LinkStatus.OK and calls["n"] == 2  # retried once, then fine
+
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down", request=request)
+
+    lc, rec = checker(down)
+    result = run(lc, "https://example.org/page")
+    assert result.status == LinkStatus.UNREACHABLE and len(rec.requests) == 2  # one retry only
+
+    lc, rec = checker(lambda r: httpx.Response(404))
+    assert run(lc, "https://example.org/missing").status == LinkStatus.BROKEN
+    assert len(rec.requests) == 1  # an HTTP answer is not retried

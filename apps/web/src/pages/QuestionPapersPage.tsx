@@ -137,7 +137,15 @@ export function QuestionPaperPage() {
   const { paperId = '' } = useParams()
   const queryClient = useQueryClient()
   const key = ['question-paper', paperId]
-  const paper = useQuery({ queryKey: key, queryFn: () => apiGet<Paper>(`/question-papers/${paperId}`) })
+  const paper = useQuery({
+    queryKey: key,
+    queryFn: () => apiGet<Paper>(`/question-papers/${paperId}`),
+    // after approval the sealed PDF is rendered by the worker: check back until it is there
+    refetchInterval: (q) => {
+      const d = q.state.data
+      return d && (d.status === 'approved' || d.status === 'released') && !d.has_master ? 3000 : false
+    },
+  })
   const [comment, setComment] = useState('')
   const set = (p: Paper) => queryClient.setQueryData(key, p)
   const edit = useMutation({

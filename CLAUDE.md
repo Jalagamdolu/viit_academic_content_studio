@@ -19,7 +19,7 @@ without losing accuracy, control or confidentiality.
 |---|---|
 | Faculty | Create and edit their own courses and drafts |
 | HoD | Approve for their own department |
-| IQAC | Read **approved course files only** (never question papers) |
+| IQAC | Read-only, **approved/released only**: course files and lesson plans (+ their Word/PDF), locked syllabi and confirmed CO–PO. Never drafts, question papers, lecture material or answer keys (`docs/access-matrix.md`) |
 | Admin | VIIT technical owner; administers the system |
 
 ### The four modules

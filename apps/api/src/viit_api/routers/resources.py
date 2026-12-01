@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
+import psycopg
 from fastapi import APIRouter, Request, status
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
@@ -445,16 +446,37 @@ async def add_item(list_id: UUID, body: ItemAdd, request: Request, ctx: Ctx) -> 
     return {"item_id": row["id"], "job_id": job["execution_id"]}
 
 
-async def _recheck(ctx: Ctx, request: Request, rl: dict[str, Any]) -> dict[str, Any]:
-    return await _enqueue(
-        ctx,
-        request,
-        task="viit:resource_recheck",
-        offering_id=rl["offering_id"],
-        args={"resource_list_id": str(rl["id"])},
-        lock=f"resources-recheck:{rl['id']}",
-        key=f"resources-recheck:{rl['id']}:{uuid.uuid4()}",
+async def _queued_recheck(ctx: Ctx, list_id: UUID) -> dict[str, Any] | None:
+    return await fetch_one(
+        ctx.conn,
+        "select id as execution_id from ops.workflow_executions where graph = 'resource_recheck' "
+        "and status = 'queued' and idempotency_key like %s order by created_at desc limit 1",
+        (f"resources-recheck:{list_id}:%",),
     )
+
+
+async def _recheck(ctx: Ctx, request: Request, rl: dict[str, Any]) -> dict[str, Any]:
+    """Queue a re-check of every item, or reuse one that is still queued: it reads the items
+    when it runs, so a link added now is checked too (and is never lost to a 409)."""
+    queued = await _queued_recheck(ctx, rl["id"])
+    if queued is not None:
+        return queued
+    try:
+        async with ctx.conn.transaction():  # savepoint: a lost race must not undo the caller
+            return await _enqueue(
+                ctx,
+                request,
+                task="viit:resource_recheck",
+                offering_id=rl["offering_id"],
+                args={"resource_list_id": str(rl["id"])},
+                lock=f"resources-recheck:{rl['id']}",
+                key=f"resources-recheck:{rl['id']}:{uuid.uuid4()}",
+            )
+    except psycopg.errors.UniqueViolation:  # another request queued it a moment ago
+        queued = await _queued_recheck(ctx, rl["id"])
+        if queued is None:  # pragma: no cover - the queued job has just started
+            raise
+        return queued
 
 
 @router.post("/resource-lists/{list_id}/recheck", status_code=status.HTTP_202_ACCEPTED)

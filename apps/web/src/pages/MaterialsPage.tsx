@@ -259,13 +259,38 @@ export function LectureMaterialPage() {
               {i + 1}. {q.question}
             </p>
           )}
-          <ol className="list-[upper-alpha] pl-6">
-            {q.options.map((o, k) => (
-              <li key={k} className={k === q.answer_index ? 'font-medium' : ''}>
-                {o}
-              </li>
-            ))}
-          </ol>
+          {m.can_edit ? (
+            <div className="space-y-1 pl-2" role="radiogroup" aria-label={`Correct answer for question ${i + 1}`}>
+              {q.options.map((o, k) => (
+                <label key={`${m.version}-${i}-${k}-${o}`} className="flex items-center gap-2">
+                  <input
+                    type="radio"
+                    name={`answer-${i}`}
+                    checked={k === q.answer_index}
+                    aria-label={`Option ${String.fromCharCode(65 + k)} is correct`}
+                    onChange={() => edit((c) => (c.quiz[i].answer_index = k))}
+                  />
+                  <span className="w-4">{String.fromCharCode(65 + k)}.</span>
+                  <Input
+                    defaultValue={o}
+                    aria-label={`Option ${String.fromCharCode(65 + k)}`}
+                    onBlur={(e) => e.target.value !== o && edit((c) => (c.quiz[i].options[k] = e.target.value))}
+                  />
+                </label>
+              ))}
+              <p className="text-xs text-muted-foreground">
+                Tick the correct option. The answer must appear in the cited passage ({q.cites.join(', ')}); the checks re-run on save.
+              </p>
+            </div>
+          ) : (
+            <ol className="list-[upper-alpha] pl-6">
+              {q.options.map((o, k) => (
+                <li key={k} className={k === q.answer_index ? 'font-medium' : ''}>
+                  {o}
+                </li>
+              ))}
+            </ol>
+          )}
           <p className="text-muted-foreground">
             {q.explanation} [{q.cites.join(', ')}]
           </p>

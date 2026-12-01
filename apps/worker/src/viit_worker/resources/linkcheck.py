@@ -219,6 +219,15 @@ class LinkChecker:
         return parser is None or parser.can_fetch(self._ua, str(url))
 
     async def check(self, raw_url: str) -> LinkResult:
+        """Check once; a network-level failure (DNS, connect, timeout: no HTTP status) is
+        retried once right away before the link is marked unreachable."""
+        result = await self._check_once(raw_url)
+        if result.status == LinkStatus.UNREACHABLE and result.http_status is None:
+            log.info("linkcheck.retry", reason=result.reason)
+            result = await self._check_once(raw_url)
+        return result
+
+    async def _check_once(self, raw_url: str) -> LinkResult:
         now = datetime.now(UTC)
         try:
             url = httpx.URL(raw_url)

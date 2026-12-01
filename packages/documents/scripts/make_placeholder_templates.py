@@ -234,7 +234,8 @@ def question_paper() -> DocumentType:
     return doc
 
 
-def lecture_material() -> DocumentType:
+def lecture_material(with_answers: bool = False) -> DocumentType:
+    """v1 printed the answers; v2 (with_answers=False) does not: the key is a separate file."""
     doc = _new_document("Lecture notes")
     _course_block(doc)
     doc.add_paragraph(
@@ -260,7 +261,8 @@ def lecture_material() -> DocumentType:
     doc.add_paragraph("{%p for o in q.options %}")
     doc.add_paragraph("    {{ o }}")
     doc.add_paragraph("{%p endfor %}")
-    doc.add_paragraph("Answer: {{ q.answer }}. {{ q.explanation }}")
+    if with_answers:
+        doc.add_paragraph("Answer: {{ q.answer }}. {{ q.explanation }}")
     doc.add_paragraph("{%p endfor %}")
     _table(
         doc,
@@ -272,12 +274,50 @@ def lecture_material() -> DocumentType:
     return doc
 
 
+def lecture_notes_v1() -> DocumentType:
+    return lecture_material(with_answers=True)
+
+
+def lecture_notes_v2() -> DocumentType:
+    return lecture_material(with_answers=False)
+
+
+def lecture_answer_key() -> DocumentType:
+    """Faculty/HoD only: never delivered to Drive or Forms (repo-only, not admin-uploadable)."""
+    doc = _new_document("Quiz answer key")
+    mark = doc.sections[0].header.add_paragraph()
+    mark.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    run = mark.add_run("ANSWER KEY - faculty and HoD only, do not share with students")
+    run.bold = True
+    run.font.color.rgb = RGBColor(0xA0, 0x00, 0x00)
+    _course_block(doc)
+    doc.add_paragraph("Topic: {{ lecture.topic }}. Version {{ lecture.version }}.")
+    doc.add_paragraph("{%p for q in quiz %}")
+    doc.add_paragraph("{{ q.no }}. {{ q.question }}")
+    doc.add_paragraph("Answer: {{ q.answer }}. {{ q.explanation }}")
+    doc.add_paragraph("{%p endfor %}")
+    doc.add_paragraph("Generated on {{ generated_on }}.")
+    return doc
+
+
 def main() -> None:
+    import sys
+
+    if sys.argv[1:] == ["answer-key"]:
+        for name, build in (
+            ("lecture_material/v2", lecture_notes_v2),
+            ("lecture_answer_key/v1", lecture_answer_key),
+        ):
+            path = ROOT / name / "template.docx"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            build().save(str(path))
+            print(f"wrote {path.relative_to(ROOT.parent)}")
+        return
     for name, build in (
         ("lesson_plan", lesson_plan),
         ("course_file", course_file),
         ("question_paper", question_paper),
-        ("lecture_material", lecture_material),
+        ("lecture_material", lecture_notes_v1),
     ):
         path = ROOT / name / "v1" / "template.docx"
         path.parent.mkdir(parents=True, exist_ok=True)

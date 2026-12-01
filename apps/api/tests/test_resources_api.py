@@ -311,6 +311,30 @@ def test_curate_review_approve_release(
         },
     )
     assert add.status_code == 202, add.text
+    # a second link while that re-check is still queued: kept, same job (no 409, nothing lost)
+    add2 = call(
+        db_client,
+        "faculty_a",
+        "POST",
+        f"/resource-lists/{lst['id']}/items",
+        json={
+            "unit_id": lst["units"][0]["id"],
+            "url": "https://example.org/notes/unit1-extra",
+            "type": "notes",
+            "title": "Extra notes, unit 1",
+        },
+    )
+    assert add2.status_code == 202, add2.text
+    assert add2.json()["job_id"] == add.json()["job_id"]
+    kept = call(db_client, "faculty_a", "GET", f"/resource-lists/{lst['id']}").json()
+    extra = next(i for i in kept["items"] if i["url"].endswith("unit1-extra"))
+    call(  # untick it again: unit 1 must stay within the 6-per-unit rule for this test
+        db_client,
+        "faculty_a",
+        "PUT",
+        f"/resource-lists/{lst['id']}/items",
+        json={"items": [{"id": extra["id"], "removed": True}]},
+    )
     assert (
         call(db_client, "faculty_b", "POST", f"/resource-lists/{lst['id']}/recheck").status_code
         == 404

@@ -80,6 +80,7 @@ database access (see ADR 0007).
 | `POST /lesson-plans/{id}/approve`, `.../request-changes` | – | yes, never own work | – | – |
 | `POST /lesson-plans/{id}/release` (queues Drive delivery + alert) | – | yes, approved only, never own work | – | – |
 | `GET /outputs?entity_type=&entity_id=`, `GET /outputs/{id}/download` (signed URL, audit-logged) | own | department | approved/released only | – |
+| `GET /outputs/{id}/download?format=answer_key_pdf` (lecture notes quiz key; never on Drive/Forms) | yes | yes | – | – |
 | `GET /offerings/{id}/course-file`, `GET /course-files/{id}` | yes | read | approved/released only | – |
 | `POST /offerings/{id}/course-files`, `POST /course-files/{id}/refresh`, `.../submit` | yes (submit: every required section done) | – | – | – |
 | `POST /course-files/{id}/approve`, `.../request-changes`, `.../release` | – | yes, never own work | – | – |

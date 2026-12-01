@@ -385,6 +385,9 @@ async def deliver_quiz_form(
 
 
 # ---------------------------------------------------------------- render
+ANSWER_KEY_TEMPLATE = "repo:lecture_answer_key/v1/template.docx"  # faculty/HoD only
+
+
 async def _template_bytes(deps: WorkerDeps, storage_path: str) -> bytes:
     if is_repo_path(storage_path):
         return read_repo_template(storage_path)
@@ -456,11 +459,25 @@ async def render_output(
     except ConversionError as exc:
         raise JobFailedError("PDF_CONVERSION_FAILED", transient=True) from exc
 
+    # lecture notes: the quiz answers go to a separate key (faculty/HoD only, never Drive)
+    key_docx = key_pdf = None
+    if entity_type == "lecture_material":
+        try:
+            key_docx = render_docx(read_repo_template(ANSWER_KEY_TEMPLATE), document)
+            key_pdf = await deps.converter.docx_to_pdf(key_docx)
+        except RenderError as exc:
+            raise JobFailedError("RENDER_FAILED") from exc
+        except ConversionError as exc:
+            raise JobFailedError("PDF_CONVERSION_FAILED", transient=True) from exc
+
     bucket = deps.settings.storage_bucket_course_files
     stem = f"outputs/{entity.offering_id}/{uuid.uuid4().hex}"
     try:
         await deps.storage.upload(bucket, f"{stem}.docx", docx, DOCX_MIME)
         await deps.storage.upload(bucket, f"{stem}.pdf", pdf, PDF_MIME)
+        if key_docx is not None and key_pdf is not None:
+            await deps.storage.upload(bucket, f"{stem}.answer-key.docx", key_docx, DOCX_MIME)
+            await deps.storage.upload(bucket, f"{stem}.answer-key.pdf", key_pdf, PDF_MIME)
     except StorageError as exc:
         raise JobFailedError("STORAGE_UNAVAILABLE", transient=exc.status >= 500) from exc
 
@@ -469,8 +486,9 @@ async def render_output(
             conn,
             "insert into app.output_versions (offering_id, entity_type, entity_id, version, "
             "template_id, template_version, template_sha256, docx_path, pdf_path, docx_sha256, "
-            "pdf_sha256, created_by, workflow_execution_id) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "pdf_sha256, created_by, workflow_execution_id, answer_key_docx_path, "
+            "answer_key_pdf_path) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
             "on conflict (entity_type, entity_id, version, template_id) do nothing returning id",
             (
                 entity.offering_id,
@@ -486,10 +504,12 @@ async def render_output(
                 sha256(pdf),
                 requester,
                 execution_id,
+                f"{stem}.answer-key.docx" if key_docx is not None else None,
+                f"{stem}.answer-key.pdf" if key_pdf is not None else None,
             ),
         )
     if row is None:  # another run won the race: drop our copies, use theirs
-        for ext in ("docx", "pdf"):
+        for ext in ("docx", "pdf", "answer-key.docx", "answer-key.pdf"):
             try:
                 await deps.storage.delete(bucket, f"{stem}.{ext}")
             except StorageError:

@@ -13,6 +13,7 @@ export type Output = {
   created_at: string
   has_docx: boolean
   has_pdf: boolean
+  has_answer_key?: boolean
   drive_pdf_link: string | null
   drive_folder_path: string | null
   delivered_at: string | null
