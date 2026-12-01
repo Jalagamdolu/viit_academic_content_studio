@@ -12,6 +12,7 @@ from viit_core.db import assert_safe_conninfo
 
 from viit_worker.tasks.module1 import bp as module1_tasks
 from viit_worker.tasks.outputs import bp as output_tasks
+from viit_worker.tasks.papers import bp as paper_tasks
 from viit_worker.tasks.resources import bp as resource_tasks
 from viit_worker.tasks.syllabus import bp as syllabus_tasks
 
@@ -30,5 +31,6 @@ def build_app(database_url: str) -> procrastinate.App:
     app.add_tasks_from(syllabus_tasks, namespace=TASK_NAMESPACE)
     app.add_tasks_from(module1_tasks, namespace=TASK_NAMESPACE)
     app.add_tasks_from(output_tasks, namespace=TASK_NAMESPACE)
+    app.add_tasks_from(paper_tasks, namespace=TASK_NAMESPACE)
     app.add_tasks_from(resource_tasks, namespace=TASK_NAMESPACE)
     return app

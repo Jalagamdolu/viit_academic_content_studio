@@ -88,6 +88,7 @@ class Kind(StrEnum):
     SOURCE_FILE = "source_file"  # the uploaded file itself (signed URL)
     JOB = "job"  # a workflow execution
     OUTPUT = "output"  # rendered DOCX/PDF versions
+    EXAM = "exam"  # question papers (sealed lane): owner faculty + their HoD only
     AUDIT_LOG = "audit_log"
 
 
@@ -155,6 +156,11 @@ def _rules() -> tuple[Rule, ...]:
         Rule(R.HOD, A.RELEASE, K.COURSE_CONTENT, S.DEPARTMENT),
         Rule(R.HOD, A.READ, K.OUTPUT, S.DEPARTMENT),
         Rule(R.HOD, A.READ, K.JOB, S.DEPARTMENT),
+        # question papers: HoD reads/reviews in the department (never IQAC or admin)
+        Rule(R.HOD, A.READ, K.EXAM, S.DEPARTMENT),
+        Rule(R.HOD, A.REQUEST_CHANGES, K.EXAM, S.DEPARTMENT),
+        Rule(R.HOD, A.APPROVE, K.EXAM, S.DEPARTMENT),
+        Rule(R.HOD, A.RELEASE, K.EXAM, S.DEPARTMENT),
         # faculty: their own offerings and everything under them
         Rule(R.FACULTY, A.READ, K.OFFERING, S.OWN),
         Rule(R.FACULTY, A.READ, K.COURSE_CONTENT, S.OWN),
@@ -167,6 +173,10 @@ def _rules() -> tuple[Rule, ...]:
         Rule(R.FACULTY, A.READ, K.SOURCE_FILE, S.OWN),
         Rule(R.FACULTY, A.READ, K.OUTPUT, S.OWN),
         Rule(R.FACULTY, A.READ, K.JOB, S.OWN),
+        Rule(R.FACULTY, A.READ, K.EXAM, S.OWN),
+        Rule(R.FACULTY, A.CREATE, K.EXAM, S.OWN),
+        Rule(R.FACULTY, A.UPDATE, K.EXAM, S.OWN),
+        Rule(R.FACULTY, A.SUBMIT, K.EXAM, S.OWN),
         # iqac: read-only, final states only
         Rule(R.IQAC, A.READ, K.OFFERING, S.ANY),
         Rule(R.IQAC, A.READ, K.COURSE_CONTENT, S.APPROVED_ONLY),

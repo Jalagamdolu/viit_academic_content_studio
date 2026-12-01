@@ -15,8 +15,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-TemplateType = Literal["lesson_plan", "course_file"]
-TEMPLATE_TYPES: tuple[TemplateType, ...] = ("lesson_plan", "course_file")
+TemplateType = Literal["lesson_plan", "course_file", "question_paper"]
+# Admin-uploadable types. The question paper template lives in the repo only (sealed lane).
+AdminTemplateType = Literal["lesson_plan", "course_file"]
+TEMPLATE_TYPES: tuple[AdminTemplateType, ...] = ("lesson_plan", "course_file")
 
 
 class CourseInfo(BaseModel):
@@ -118,9 +120,40 @@ class CourseFileDoc(BaseModel):
     template_version: str = ""
 
 
+class PaperQuestionRow(BaseModel):
+    no: str
+    text: str
+    marks: str
+    co: str
+    bloom: str
+
+
+class PaperPart(BaseModel):
+    name: str
+    instructions: str
+    questions: list[PaperQuestionRow]
+
+
+class PaperInfo(BaseModel):
+    version: str
+    duration: str  # "60 minutes"
+    total_marks: str
+    status: str
+    synthetic: bool
+
+
+class QuestionPaperDoc(BaseModel):
+    course: CourseInfo
+    paper: PaperInfo
+    parts: list[PaperPart]
+    watermark: str  # e.g. "CONFIDENTIAL - question paper 1a2b3c4d v1 - SYNTHETIC"
+    generated_on: str
+
+
 SCHEMAS: dict[TemplateType, type[BaseModel]] = {
     "lesson_plan": LessonPlanDoc,
     "course_file": CourseFileDoc,
+    "question_paper": QuestionPaperDoc,
 }
 
 # Placeholders every template of the type must use (else the lint refuses it).
@@ -129,6 +162,7 @@ REQUIRED: dict[TemplateType, frozenset[str]] = {
     "course_file": frozenset(
         {"course", "approval", "sections", "units", "course_outcomes", "co_po", "sessions"}
     ),
+    "question_paper": frozenset({"course", "paper", "parts", "watermark"}),
 }
 
 
@@ -187,6 +221,30 @@ def sample_data(template_type: TemplateType) -> BaseModel:
         OutcomeRow(code="CO1", statement="Sample outcome one"),
         OutcomeRow(code="CO2", statement="Sample outcome two"),
     ]
+    if template_type == "question_paper":
+        return QuestionPaperDoc(
+            course=_sample_course(),
+            paper=PaperInfo(
+                version="1",
+                duration="60 minutes",
+                total_marks="20",
+                status="approved",
+                synthetic=True,
+            ),
+            parts=[
+                PaperPart(
+                    name="Part A",
+                    instructions="Answer all questions.",
+                    questions=[
+                        PaperQuestionRow(
+                            no="1", text="Sample question?", marks="2", co="CO1", bloom="L1"
+                        )
+                    ],
+                )
+            ],
+            watermark="CONFIDENTIAL - SAMPLE",
+            generated_on="01-07-2026",
+        )
     if template_type == "lesson_plan":
         return LessonPlanDoc(
             course=_sample_course(),

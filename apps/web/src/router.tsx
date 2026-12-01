@@ -15,6 +15,7 @@ import { AdminJobsPage } from '@/pages/AdminJobsPage'
 import { AdminTemplatesPage } from '@/pages/AdminTemplatesPage'
 import { CourseFilePage } from '@/pages/CourseFilePage'
 import { ResourcesPage } from '@/pages/ResourcesPage'
+import { QuestionPaperPage, QuestionPapersPage } from '@/pages/QuestionPapersPage'
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -36,6 +37,8 @@ export const router = createBrowserRouter([
           { path: '/admin/jobs', element: <AdminJobsPage /> },
           { path: '/admin/templates', element: <AdminTemplatesPage /> },
           { path: '/offerings/:offeringId/course-file', element: <CourseFilePage /> },
+          { path: '/offerings/:offeringId/question-papers', element: <QuestionPapersPage /> },
+          { path: '/question-papers/:paperId', element: <QuestionPaperPage /> },
         ],
       },
     ],

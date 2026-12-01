@@ -1,0 +1,15 @@
+course_code,unit_number,co_code,bloom_level,marks,text,synthetic
+TST101,1,CO1,L1,2,Define the time complexity of an algorithm.,true
+TST101,1,CO1,L2,2,Explain why binary search needs a sorted array.,true
+TST101,1,CO1,L3,6,Apply binary search to a given sorted list and show each step.,true
+TST101,1,CO1,L4,6,Compare linear search and binary search on large inputs.,true
+TST101,2,CO2,L1,2,What is a singly linked list?,true
+TST101,2,CO2,L2,2,Describe how a node is inserted at the head of a linked list.,true
+TST101,2,CO2,L3,6,Implement deletion of a given key from a singly linked list.,true
+TST101,2,CO2,L4,6,Analyse when a linked list is preferable to an array.,true
+TST101,3,CO3,L1,2,List the operations of a stack.,true
+TST101,3,CO3,L3,6,Use a stack to check balanced parentheses in an expression.,true
+TST101,4,CO4,L2,2,Explain the height of a binary tree.,true
+TST101,4,CO4,L4,6,Analyse the effect of insertion order on a binary search tree.,true
+TST101,5,CO5,L2,2,Explain what a hash collision is.,true
+TST101,5,CO5,L3,6,Apply linear probing to insert a given set of keys.,true

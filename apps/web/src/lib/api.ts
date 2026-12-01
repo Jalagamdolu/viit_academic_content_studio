@@ -86,6 +86,19 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
 
 export const apiGet = <T>(path: string) => apiRequest<T>(path)
 
+/** A binary response (e.g. a watermarked PDF) as a Blob; never cached by the browser. */
+export async function apiDownload(path: string): Promise<Blob> {
+  const headers = new Headers({ Accept: 'application/pdf' })
+  const token = await config.getAccessToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const response = await config.fetchImpl(`${config.baseUrl}${path}`, { headers, cache: 'no-store' })
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null)
+    throw toError(response.status, body)
+  }
+  return await response.blob()
+}
+
 export const apiSend = <T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) =>
   apiRequest<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 

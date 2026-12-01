@@ -202,8 +202,44 @@ def course_file() -> DocumentType:
     return doc
 
 
+def question_paper() -> DocumentType:
+    """Sealed lane: every page says CONFIDENTIAL + the paper id via {{ watermark }}."""
+    doc = _new_document("Question paper")
+    header = doc.sections[0].header
+    mark = header.add_paragraph()
+    mark.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    run = mark.add_run("{{ watermark }}")
+    run.bold = True
+    run.font.color.rgb = RGBColor(0xA0, 0x00, 0x00)
+    _course_block(doc)
+    doc.add_paragraph(
+        "Paper version {{ paper.version }} \u2013 {{ paper.status }}. Time: {{ paper.duration }}. "
+        "Maximum marks: {{ paper.total_marks }}."
+    )
+    doc.add_paragraph("{%p for part in parts %}")
+    doc.add_heading("{{ part.name }}", level=2)
+    doc.add_paragraph("{{ part.instructions }}")
+    table = doc.add_table(rows=4, cols=5)
+    table.style = "Table Grid"
+    for i, text in enumerate(["Q", "Question", "Marks", "CO", "Bloom"]):
+        table.cell(0, i).text = text
+    table.cell(1, 0).text = "{%tr for q in part.questions %}"
+    for i, text in enumerate(
+        ["{{ q.no }}", "{{ q.text }}", "{{ q.marks }}", "{{ q.co }}", "{{ q.bloom }}"]
+    ):
+        table.cell(2, i).text = text
+    table.cell(3, 0).text = "{%tr endfor %}"
+    doc.add_paragraph("{%p endfor %}")
+    doc.add_paragraph("Generated on {{ generated_on }}.")
+    return doc
+
+
 def main() -> None:
-    for name, build in (("lesson_plan", lesson_plan), ("course_file", course_file)):
+    for name, build in (
+        ("lesson_plan", lesson_plan),
+        ("course_file", course_file),
+        ("question_paper", question_paper),
+    ):
         path = ROOT / name / "v1" / "template.docx"
         path.parent.mkdir(parents=True, exist_ok=True)
         build().save(str(path))

@@ -79,6 +79,8 @@ EDITED_BY_HOD = Resource(
     state="submitted",
 )
 JOB_A = Resource(Kind.JOB, department_id=CSE, owner_id=FACULTY_A.id)
+EXAM_A = Resource(Kind.EXAM, department_id=CSE, owner_id=FACULTY_A.id, state="submitted")
+EXAM_A_APPROVED = Resource(Kind.EXAM, department_id=CSE, owner_id=FACULTY_A.id, state="approved")
 FILE_A = Resource(Kind.SOURCE_FILE, department_id=CSE, owner_id=FACULTY_A.id)
 APPROVED_B = Resource(
     Kind.COURSE_CONTENT, department_id=ECE, owner_id=FACULTY_B.id, state="approved"
@@ -184,6 +186,17 @@ CASES: list[tuple[str, Action, Resource, bool]] = [
     ("hod_ece", A.READ, JOB_A, False),
     ("admin", A.READ, JOB_A, False),
     ("iqac", A.READ, JOB_A, False),
+    # --- question papers: owner + their HoD only; never IQAC or admin, even when approved
+    ("faculty_a", A.READ, EXAM_A, True),
+    ("faculty_a", A.UPDATE, EXAM_A, True),
+    ("faculty_b", A.READ, EXAM_A, False),
+    ("hod_cse", A.READ, EXAM_A, True),
+    ("hod_cse", A.UPDATE, EXAM_A, False),
+    ("hod_ece", A.READ, EXAM_A, False),
+    ("iqac", A.READ, EXAM_A_APPROVED, False),
+    ("admin", A.READ, EXAM_A_APPROVED, False),
+    ("faculty_a", A.APPROVE, EXAM_A, False),
+    ("hod_cse", A.APPROVE, EXAM_A, True),
     # --- resume a job stopped by the AI service: admin only (not even the owner)
     ("admin", A.RESUME, JOB_A, True),
     ("faculty_a", A.RESUME, JOB_A, False),
@@ -241,7 +254,10 @@ def test_rule_table_invariants() -> None:
             assert rule.role == Role.HOD and rule.scope == Scope.DEPARTMENT
         # admin never touches course content
         if rule.role == Role.ADMIN:
-            assert rule.kind not in (Kind.COURSE_CONTENT, Kind.OUTPUT, Kind.SOURCE_FILE)
+            assert rule.kind not in (Kind.COURSE_CONTENT, Kind.OUTPUT, Kind.SOURCE_FILE, Kind.EXAM)
+        # question papers never reach IQAC (rule: IQAC reads approved course files only)
+        if rule.role == Role.IQAC:
+            assert rule.kind != Kind.EXAM
             # jobs: only the operational "resume", never reading them
             assert rule.kind != Kind.JOB or rule.action == Action.RESUME
         # HoD department scope never includes content edits

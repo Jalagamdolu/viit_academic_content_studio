@@ -20,7 +20,12 @@ from pydantic import BaseModel
 from viit_core.db import fetch_all, fetch_one
 from viit_core.storage import StorageError
 from viit_documents.lint import LintReport, lint_template
-from viit_documents.template_types import REQUIRED, TEMPLATE_TYPES, TemplateType, allowed_fields
+from viit_documents.template_types import (
+    REQUIRED,
+    TEMPLATE_TYPES,
+    AdminTemplateType,
+    allowed_fields,
+)
 from viit_documents.uploads import UploadRejectedError, validate_upload
 
 from viit_api.audit import audit
@@ -102,7 +107,7 @@ async def list_templates(ctx: Ctx) -> list[TemplateTypeOut]:
     status_code=status.HTTP_201_CREATED,
 )
 async def upload_template(
-    template_type: TemplateType,
+    template_type: AdminTemplateType,
     request: Request,
     ctx: Ctx,
     content_disposition: Annotated[str | None, Header()] = None,

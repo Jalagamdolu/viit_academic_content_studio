@@ -31,6 +31,8 @@ class Settings(BaseModel):
     # API connects as api_app; the worker as worker_app. Never a superuser/service role.
     database_url: str = ""
     worker_database_url: str = ""
+    # Sealed lane (Module 2): the worker reads/writes the exam schema ONLY as worker_exam
+    worker_exam_database_url: str = ""
     db_pool_min_size: int = 1
     db_pool_max_size: int = 10
 
@@ -44,6 +46,7 @@ class Settings(BaseModel):
     supabase_storage_key: str = ""
     supabase_public_url: str = ""  # browser-facing Supabase URL for signed links
     storage_bucket_course_files: str = "course-files"
+    storage_bucket_sealed_papers: str = "sealed-papers"  # question papers only
     signed_url_ttl_s: int = 300
 
     # Uploads
@@ -205,6 +208,7 @@ def load_settings() -> Settings:
         log_level=_env("LOG_LEVEL", "INFO"),
         database_url=_env("DATABASE_URL"),
         worker_database_url=_env("WORKER_DATABASE_URL"),
+        worker_exam_database_url=_env("WORKER_EXAM_DATABASE_URL"),
         db_pool_min_size=int(_env("DB_POOL_MIN_SIZE", "1")),
         db_pool_max_size=int(_env("DB_POOL_MAX_SIZE", "10")),
         supabase_url=_env("SUPABASE_URL"),
@@ -215,6 +219,7 @@ def load_settings() -> Settings:
         supabase_storage_key=_env("SUPABASE_STORAGE_KEY"),
         supabase_public_url=_env("SUPABASE_PUBLIC_URL"),
         storage_bucket_course_files=_env("STORAGE_BUCKET_COURSE_FILES", "course-files"),
+        storage_bucket_sealed_papers=_env("STORAGE_BUCKET_SEALED_PAPERS", "sealed-papers"),
         signed_url_ttl_s=int(_env("SIGNED_URL_TTL_S", "300")),
         upload_max_bytes=int(_env("UPLOAD_MAX_BYTES", str(20 * 1024 * 1024))),
         upload_max_pages=int(_env("UPLOAD_MAX_PAGES", "60")),

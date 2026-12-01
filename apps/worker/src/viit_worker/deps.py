@@ -45,6 +45,7 @@ class WorkerDeps:
     resource_sources: list[SourceClient] | None = None  # Module 4 free sources
     link_checker: LinkChecker | None = None  # SSRF-guarded
     youtube: YouTubeClient | None = None  # videos.list (re-check, 30-day refresh)
+    exam_pool: AsyncConnectionPool | None = None  # role worker_exam: the exam schema only
 
 
 _deps: WorkerDeps | None = None
@@ -138,4 +139,9 @@ def build_deps(settings: Settings) -> WorkerDeps:
             max_bytes=settings.linkcheck_max_bytes,
         ),
         youtube=youtube,
+        exam_pool=(
+            create_pool(settings.worker_exam_database_url, min_size=1, max_size=2)
+            if settings.worker_exam_database_url
+            else None
+        ),
     )

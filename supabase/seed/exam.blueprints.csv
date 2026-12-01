@@ -1,0 +1,2 @@
+name,spec,synthetic
+Synthetic mid-term (placeholder; TODO(VIIT) #2),"{""parts"": [{""name"": ""Part A"", ""count"": 4, ""marks_each"": 2, ""bloom_levels"": [""L1"", ""L2""], ""instructions"": ""Answer all questions.""}, {""name"": ""Part B"", ""count"": 2, ""marks_each"": 6, ""bloom_levels"": [""L3"", ""L4""], ""instructions"": ""Answer all questions.""}], ""duration_minutes"": 60, ""min_higher_order_share"": 0.5, ""require_all_cos"": true, ""require_all_units"": true}",true

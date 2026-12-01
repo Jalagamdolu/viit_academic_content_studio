@@ -22,6 +22,10 @@ os.environ.setdefault(
     "TEST_WORKER_DATABASE_URL",
     f"postgresql://worker_app:worker-app-local-only@127.0.0.1:54322/{TEST_DB}",
 )
+os.environ.setdefault(
+    "TEST_WORKER_EXAM_DATABASE_URL",
+    f"postgresql://worker_exam:worker-exam-local-only@127.0.0.1:54322/{TEST_DB}",
+)
 
 
 def _load_test_db_module() -> object:

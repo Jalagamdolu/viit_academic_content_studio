@@ -45,3 +45,6 @@ These details are **not invented** in code. Each has a `TODO(VIIT)` where it mat
 | 39 | May we link to NPTEL/SWAYAM course pages? (their terms say "All rights reserved"; we store links only, no content) | Module 4 | To ask (support-elearn@nptel.iitm.ac.in) |
 | 40 | YouTube API terms ask for attribution and a privacy policy for apps using the API: does VIIT have a privacy-policy page we can link? | Module 4 | Waiting |
 | 41 | Who owns the production API keys (Google Cloud project for YouTube, OpenAlex account)? Dev uses the developer's own free keys in `.env` | Module 4 | Waiting |
+| 42 | VIIT's question paper template (header, instructions, OR-choices, signature lines). The repo ships a placeholder (`question_paper/v1`) | Module 2 | Waiting |
+| 43 | Who may download an approved paper besides the owner and HoD (exam cell? CoE?), and should release hand it to them? Today: owner + HoD only, nothing is delivered | Module 2 | Waiting |
+| 44 | Real question bank source and format (per course? shared?). Dev loads a synthetic CSV (`supabase/seed/exam.question_bank.csv`) | Module 2 | Waiting |

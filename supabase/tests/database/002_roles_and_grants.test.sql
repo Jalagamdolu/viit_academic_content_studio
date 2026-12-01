@@ -19,13 +19,13 @@ select ok(not has_schema_privilege('api_app', 'app', 'USAGE'), 'api_app has no d
 
 -- schema usage
 select ok(has_schema_privilege('authenticated', 'app', 'USAGE'), 'authenticated uses app');
-select ok(not has_schema_privilege('authenticated', 'exam', 'USAGE'), 'authenticated has no exam');
+select ok(not has_table_privilege('authenticated', 'exam.question_bank', 'SELECT'), 'authenticated cannot read the question bank');
 select ok(not has_schema_privilege('authenticated', 'procrastinate', 'USAGE'), 'authenticated has no procrastinate (yet)');
 select ok(has_schema_privilege('worker_app', 'procrastinate', 'USAGE'), 'worker_app uses procrastinate');
 select ok(not has_schema_privilege('worker_app', 'exam', 'USAGE'), 'worker_app has NO exam');
 select ok(not has_schema_privilege('worker_exam', 'app', 'USAGE'), 'worker_exam has no app');
 select ok(not has_schema_privilege('worker_exam', 'ops', 'USAGE'), 'worker_exam has no ops');
-select ok(not has_schema_privilege('worker_exam', 'exam', 'USAGE'), 'worker_exam has no exam yet');
+select ok(has_schema_privilege('worker_exam', 'exam', 'USAGE') and not has_schema_privilege('worker_app', 'exam', 'USAGE'), 'exam lane: worker_exam yes, worker_app no');
 select ok(not has_schema_privilege('anon', 'app', 'USAGE'), 'anon has no app');
 select ok(not has_schema_privilege('anon', 'ops', 'USAGE'), 'anon has no ops');
 select ok(not has_schema_privilege('anon', 'procrastinate', 'USAGE'), 'anon has no procrastinate');

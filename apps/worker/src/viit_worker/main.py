@@ -31,6 +31,8 @@ async def run() -> None:
     await deps.pool.open(wait=False)
     if deps.checkpointer_pool is not None:
         await deps.checkpointer_pool.open(wait=False)
+    if deps.exam_pool is not None:
+        await deps.exam_pool.open(wait=False)
     set_deps(deps)
     if deps.llm is not None and not settings.gemini_api_key:
         log.warning("worker.gemini_not_configured", hint="set GEMINI_API_KEY to run extraction")
@@ -52,6 +54,8 @@ async def run() -> None:
             await deps.pool.close()
             if deps.checkpointer_pool is not None:
                 await deps.checkpointer_pool.close()
+            if deps.exam_pool is not None:
+                await deps.exam_pool.close()
 
 
 def main() -> None:

@@ -64,6 +64,7 @@ export type Job = {
   result: {
     syllabus_version_id?: string
     lesson_plan_id?: string
+    question_paper_id?: string
     matrix_id?: string
     errors?: number
     warnings?: number

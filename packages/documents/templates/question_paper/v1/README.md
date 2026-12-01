@@ -1,10 +1,8 @@
-# `question_paper` template, v1 (placeholder)
+# `question_paper` template, v1 (placeholder, sealed lane)
 
-This folder will hold VIIT's official `question_paper` Word template (`.docx`), prepared for docxtpl.
+`template.docx` is a generated placeholder (`packages/documents/scripts/make_placeholder_templates.py`).
+It is **not** admin-uploadable: question papers stay in the sealed lane. Every page shows
+`{{ watermark }}` (CONFIDENTIAL + paper id); each download adds a per-user watermark.
+Placeholders: `viit_documents.template_types.QuestionPaperDoc`.
 
-**This is a placeholder until VIIT sends the real file.** Do not invent the layout.
-
-When the file arrives: add it here, then record its source and date below. A later
-layout change becomes `v2/`; never edit a released version in place.
-
-Source: _pending (TODO: VIIT)_
+Source: _pending (TODO: VIIT #1)_
