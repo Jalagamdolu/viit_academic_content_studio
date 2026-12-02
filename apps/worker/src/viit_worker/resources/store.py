@@ -9,7 +9,7 @@ from psycopg_pool import AsyncConnectionPool
 from viit_core.logging import get_logger
 from viit_schemas.resources import LinkResult
 
-from viit_worker.resources.linkcheck import LinkChecker
+from viit_worker.resources.linkcheck import LinkChecker, LinkCheckRun
 
 if TYPE_CHECKING:
     from viit_worker.deps import WorkerDeps
@@ -44,8 +44,8 @@ async def check_list_items(
         )
         rows = await cur.fetchall()
     counts: dict[str, int] = {}
-    for item_id, url in rows:
-        result = await checker.check(url)
+    results = await LinkCheckRun(checker).check_many([url for _, url in rows])
+    for (item_id, _), result in zip(rows, results, strict=True):
         await _save(pool, "app.resource_items", item_id, result)
         counts[result.status.value] = counts.get(result.status.value, 0) + 1
     log.info("resources.links_checked", resource_list_id=str(resource_list_id), **counts)
@@ -57,8 +57,8 @@ async def check_catalogue(pool: AsyncConnectionPool, checker: LinkChecker) -> di
         cur = await conn.execute("select id, url from app.resource_catalogue order by created_at")
         rows = await cur.fetchall()
     counts: dict[str, int] = {}
-    for row_id, url in rows:
-        result = await checker.check(url)
+    results = await LinkCheckRun(checker).check_many([url for _, url in rows])
+    for (row_id, _), result in zip(rows, results, strict=True):
         await _save(pool, "app.resource_catalogue", row_id, result)
         counts[result.status.value] = counts.get(result.status.value, 0) + 1
     return counts

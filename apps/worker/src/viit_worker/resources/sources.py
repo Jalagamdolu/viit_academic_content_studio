@@ -77,6 +77,10 @@ class Throttle:
         if at > now:
             await asyncio.sleep(at - now)
 
+    def slow_down(self) -> None:
+        """After a 429: half the pace for the rest of this client's life (at most 1 per 4 s)."""
+        self._interval = min(max(self._interval * 2, 1.0), 4.0)
+
 
 class SourceClient(Protocol):
     source: Source
@@ -101,20 +105,40 @@ class _Http:
     async def _get(
         self, url: str, params: dict[str, Any], headers: dict[str, str] | None = None
     ) -> httpx.Response:
-        await self._throttle.wait()
+        """GET with the source's pace; one HTTP 429 (not a daily budget) slows the source down
+        and is retried once after Retry-After (default 5 s, at most 10 s). Connecting gets 5 s,
+        so a dead source fails fast."""
         async with httpx.AsyncClient(
             transport=self._transport,
-            timeout=self._timeout,
+            timeout=httpx.Timeout(self._timeout, connect=min(5.0, self._timeout)),
             trust_env=False,
             headers={"User-Agent": self._ua, **(headers or {})},
         ) as client:
-            try:
-                response = await client.get(url, params=params)
-            except httpx.HTTPError as exc:
-                raise SourceError(f"{type(exc).__name__}") from exc
+            for attempt in range(2):
+                await self._throttle.wait()
+                try:
+                    response = await client.get(url, params=params)
+                except httpx.HTTPError as exc:
+                    raise SourceError(f"{type(exc).__name__}") from exc
+                if (
+                    attempt == 0
+                    and response.status_code == 429
+                    and "daily_budget" not in response.text[:2000]
+                ):
+                    self._throttle.slow_down()
+                    await asyncio.sleep(_retry_after(response.headers.get("retry-after")))
+                    continue
+                break
         if len(response.content) > MAX_RESPONSE_BYTES:
             raise SourceError("response too large")
         return response
+
+
+def _retry_after(value: str | None) -> float:
+    try:
+        return min(max(float(value or 5.0), 0.0), 10.0)
+    except ValueError:
+        return 5.0
 
 
 # ---------------------------------------------------------------- OpenAlex (open access only)
@@ -195,10 +219,14 @@ class OpenAlexClient(_Http):
 # ---------------------------------------------------------------- Wikipedia (English)
 class WikipediaClient(_Http):
     source = Source.WIKIPEDIA
+    # Wikimedia allows an unidentified client ~10 searches a minute (HTTP 429 after that,
+    # seen 2 Dec 2026): 2 topic searches per unit keep a 5-unit run at 10. RESOURCES_CONTACT
+    # (an identified User-Agent) is the real fix.
+    queries_per_unit = 2
     API = "https://en.wikipedia.org/w/api.php"
 
     def __init__(self, **kw: Any) -> None:
-        super().__init__(interval_s=kw.pop("interval_s", 0.4), **kw)
+        super().__init__(interval_s=kw.pop("interval_s", 1.0), **kw)  # 1 req/s (429 seen at 2.5/s)
 
     async def search(self, query: str, limit: int) -> list[Candidate]:
         response = await self._get(

@@ -18,7 +18,7 @@ model**, and every URL is checked by the guarded link checker before anyone sees
 | Source | What | Free limit | Key | Terms that shape the design |
 |---|---|---|---|---|
 | OpenAlex | open-access papers, books, chapters | free key: **$1/day** (~1,000 searches), resets midnight UTC; 429 `daily_budget` | free account, no payment method | data CC0 |
-| Wikipedia | concept articles | 200 req/min with an identifying User-Agent | none | UA must identify the client + contact |
+| Wikipedia | concept articles | 200 req/min with an identifying User-Agent; **unidentified: ~10 searches, then 429** (2 Dec 2026). We send 2 topic searches per unit (6 results each; 10 per 5-unit run), 1 req/s; set `RESOURCES_CONTACT` | none | UA must identify the client + contact |
 | arXiv | preprints | 1 request / 3 s | none | metadata CC0; link to the abstract page |
 | Open Library | readable e-books (`public`/`borrowable`) | 3 req/s with UA + contact | none | no bulk download via API |
 | Catalogue | rows seeded from `supabase/seed/app.resource_catalogue.csv` (NPTEL/SWAYAM/OCW/OpenStax pages; no admin UI) | no external calls | - | links only; NPTEL terms: #39 |
@@ -50,9 +50,15 @@ re-check job, no automatic retries). On **every hop**:
 - the request goes to the **IP we checked** (Host header + TLS SNI keep the name): a
   second DNS answer cannot swap in a private address;
 - redirects are followed by hand, **max 5**, each hop re-checked;
-- connect 5 s / read 10 s timeouts, at most `LINKCHECK_MAX_BYTES` read, HEAD first then
+- 5 s timeout (`LINKCHECK_TIMEOUT_S`), at most `LINKCHECK_MAX_BYTES` read, HEAD first then
   a `Range: bytes=0-0` GET; `trust_env=False` (no proxies, no .netrc), no cookies, no
-  Authorization ever sent; robots.txt honoured; one request per host per second.
+  Authorization ever sent; robots.txt honoured.
+- one run (a search or a Re-check) checks links in parallel: **8 at once, 2 per host**, at
+  most 4 requests/s per host; a network failure is retried once; a host that timed out
+  **twice** is skipped for the rest of the run (its links are `unreachable`).
+- sources are searched side by side (each at its own pace, connect timeout 5 s); one HTTP
+  429 halves that source's pace and is retried once after `Retry-After` (default 5 s,
+  max 10 s). Target: a whole search under 60 s.
 
 Refused URLs are **never fetched** and stored as `link_status = blocked`. Other states:
 `ok`, `broken` (4xx), `unreachable` (DNS/timeout/429/5xx: try later),

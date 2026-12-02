@@ -15,7 +15,7 @@ import psycopg
 import pytest
 from viit_core.db import create_pool
 from viit_schemas.resources import LinkStatus
-from viit_worker.resources.linkcheck import HostThrottle, LinkChecker, is_public_ip
+from viit_worker.resources.linkcheck import HostThrottle, LinkChecker, LinkCheckRun, is_public_ip
 from viit_worker.resources.store import check_list_items
 
 if sys.platform == "win32":
@@ -355,3 +355,55 @@ def test_one_network_error_is_retried_before_unreachable() -> None:
     lc, rec = checker(lambda r: httpx.Response(404))
     assert run(lc, "https://example.org/missing").status == LinkStatus.BROKEN
     assert len(rec.requests) == 1  # an HTTP answer is not retried
+
+
+# ---------------------------------------------------------------- one run: parallel, limits
+def test_run_checks_in_parallel_within_the_overall_and_per_host_limits() -> None:
+    for i in range(4):
+        DNS.setdefault(f"h{i}.example.org", [PUBLIC])
+    live = {"all": 0, "max_all": 0}
+    per_host: dict[str, int] = {}
+    max_host: dict[str, int] = {}
+
+    async def slow_ok(request: httpx.Request) -> httpx.Response:
+        host = request.headers["host"]
+        live["all"] += 1
+        per_host[host] = per_host.get(host, 0) + 1
+        live["max_all"] = max(live["max_all"], live["all"])
+        max_host[host] = max(max_host.get(host, 0), per_host[host])
+        await asyncio.sleep(0.05)
+        live["all"] -= 1
+        per_host[host] -= 1
+        return httpx.Response(200)
+
+    lc = LinkChecker(
+        user_agent="t",
+        resolver=fake_resolver,
+        transport=httpx.MockTransport(slow_ok),
+        throttle=HostThrottle(0),
+        check_robots=False,
+    )
+    urls = [f"https://h{i % 4}.example.org/p{i}" for i in range(24)]
+    results = asyncio.run(LinkCheckRun(lc).check_many(urls))
+    assert [r.status for r in results] == [LinkStatus.OK] * 24
+    assert [r.final_url for r in results] == urls  # same order as asked
+    assert live["max_all"] == 8  # 4 hosts x 2: parallel, and never above the caps
+    assert max(max_host.values()) == 2
+
+
+def test_run_skips_a_host_after_two_timeouts() -> None:
+    DNS.setdefault("slow.example.org", [PUBLIC])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.headers["host"] == "slow.example.org":
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(200)
+
+    lc, rec = checker(handler)
+    urls = [f"https://slow.example.org/{i}" for i in range(6)] + ["https://example.org/ok"]
+    results = asyncio.run(LinkCheckRun(lc, per_host=1).check_many(urls))
+    slow_requests = [r for r in rec.requests if r.headers["host"] == "slow.example.org"]
+    assert len(slow_requests) == 2  # first link + its retry; then the host is skipped
+    assert all(r.status == LinkStatus.UNREACHABLE for r in results[:6])
+    assert "skipped after 2 timeouts" in results[5].reason
+    assert results[6].status == LinkStatus.OK  # other hosts are unaffected

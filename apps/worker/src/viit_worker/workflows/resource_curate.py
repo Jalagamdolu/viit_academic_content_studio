@@ -1,6 +1,7 @@
 """Module 4: course resource curation (LangGraph).
 
-    load_context -> gather (Python: queries, free sources, rules filter, guarded link check)
+    load_context -> gather (Python: queries, free sources side by side, rules filter, guarded
+      link check: 8 at once, 2 per host, a host skipped after 2 timeouts)
       -> rank_unit x N (Send; ONE LLM call per unit on the model chain)
       -> select (Python: >=1 text, a video if one is offered, 3-6 per unit) -> save draft list
 
@@ -14,8 +15,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import operator
 import re
+import time
 from datetime import UTC, datetime
 from typing import Annotated, Any, TypedDict, cast
 from uuid import UUID
@@ -32,7 +35,8 @@ from viit_schemas.resources import TEXT_TYPES, Candidate, LinkStatus, ResourceTy
 
 from viit_worker.deps import WorkerDeps
 from viit_worker.jobs import JobFailedError, authorize_requester, fetch_all, fetch_one
-from viit_worker.resources.sources import SourceError, clean_text
+from viit_worker.resources.linkcheck import LinkCheckRun
+from viit_worker.resources.sources import SourceClient, SourceError, clean_text
 
 log = get_logger("viit_worker.resource_curate")
 
@@ -185,43 +189,77 @@ def build_graph(deps: WorkerDeps, checkpointer: Any) -> Any:
         }
 
     async def gather(state: CurateState) -> dict[str, Any]:
+        started = time.monotonic()
         warnings: list[str] = []
-        out: dict[str, list[dict[str, Any]]] = {}
-        failures: dict[str, int] = {}
-        for ui, unit in enumerate(state["context"]["units"]):
-            found: list[Candidate] = []
-            for query in unit_queries(unit):
-                for source in deps.resource_sources or []:
-                    if failures.get(source.source, 0) >= SOURCE_MAX_FAILURES:
-                        continue
+        units = state["context"]["units"]
+        queries = [unit_queries(u) for u in units]
+        sources = list(deps.resource_sources or [])
+
+        async def search_source(source: SourceClient) -> dict[tuple[int, int], list[Candidate]]:
+            """One source, query after query (its own throttle and failure count)."""
+            found: dict[tuple[int, int], list[Candidate]] = {}
+            failures = 0
+            cap: int | None = getattr(source, "queries_per_unit", None)
+            for ui, unit_qs in enumerate(queries):
+                # a rate-limited source gets fewer searches per unit: the specific topics
+                # first (a bare unit title like "Trees" finds botany and bands), more results each
+                limited = (unit_qs[1:] + unit_qs[:1])[:cap] if cap else unit_qs
+                limit = -(-PER_SOURCE * len(unit_qs) // len(limited)) if cap else PER_SOURCE
+                for qi, query in enumerate(limited):
+                    if failures >= SOURCE_MAX_FAILURES:
+                        return found
                     try:
-                        found += await source.search(query, PER_SOURCE)
+                        found[(ui, qi)] = await source.search(query, limit)
                     except SourceError as exc:  # one slow answer does not drop a source
-                        failures[source.source] = failures.get(source.source, 0) + 1
+                        failures += 1
                         log.warning(
                             "resources.source_failed", source=source.source.value, reason=str(exc)
                         )
-                        if failures[source.source] == SOURCE_MAX_FAILURES:
+                        if failures == SOURCE_MAX_FAILURES:
                             warnings.append(
                                 f"{source.source.value}: skipped after {SOURCE_MAX_FAILURES} "
                                 f"failures (last: {str(exc)[:60]})"
                             )
+            return found
+
+        # sources run side by side; results are put back in query-then-source order
+        per_source = await asyncio.gather(*(search_source(s) for s in sources))
+        kept_by_unit: list[list[Candidate]] = []
+        for ui, unit_qs in enumerate(queries):
+            found: list[Candidate] = []
+            for qi in range(len(unit_qs)):
+                for result in per_source:
+                    found += result.get((ui, qi), [])
             kept, _ = filter_candidates(found, rules)
-            verified: list[Candidate] = []
-            for c in kept[: MAX_CANDIDATES_PER_UNIT * 2]:
-                if deps.link_checker is not None:
-                    result = await deps.link_checker.check(c.url)
-                    if result.status == LinkStatus.OK:
-                        verified.append(c)
-                if len(verified) >= MAX_CANDIDATES_PER_UNIT:
+            kept_by_unit.append(kept[: MAX_CANDIDATES_PER_UNIT * 2])
+
+        # links: one run for the whole search (parallel, per-host limits, slow hosts skipped);
+        # first the top MAX_CANDIDATES_PER_UNIT of every unit, then more only where short
+        verified: list[list[Candidate]] = [[] for _ in units]
+        if deps.link_checker is not None:
+            run = LinkCheckRun(deps.link_checker)
+            cursor = [0] * len(units)
+            while True:
+                batch: list[tuple[int, Candidate]] = []
+                for ui, kept in enumerate(kept_by_unit):
+                    need = MAX_CANDIDATES_PER_UNIT - len(verified[ui])
+                    take = kept[cursor[ui] : cursor[ui] + need] if need > 0 else []
+                    cursor[ui] += len(take)
+                    batch += [(ui, c) for c in take]
+                if not batch:
                     break
-            out[str(ui)] = [c.model_dump(mode="json") for c in verified]
+                results = await run.check_many([c.url for _, c in batch])
+                for (ui, c), res in zip(batch, results, strict=True):
+                    if res.status == LinkStatus.OK:
+                        verified[ui].append(c)
+        out = {str(ui): [c.model_dump(mode="json") for c in v] for ui, v in enumerate(verified)}
         log.info(
             "resources.gathered",
             execution_id=state["execution_id"],
             units=len(out),
             candidates=sum(len(v) for v in out.values()),
             warnings=len(warnings),
+            seconds=round(time.monotonic() - started, 1),
         )
         return {"candidates": out, "warnings": warnings}
 

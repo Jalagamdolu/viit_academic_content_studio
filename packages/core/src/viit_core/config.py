@@ -138,7 +138,7 @@ class Settings(BaseModel):
     resources_min_per_unit: int = 3  # TODO(VIIT) #32
     resources_max_per_unit: int = 6
     resources_max_video_minutes: int = 60  # TODO(VIIT) #33
-    linkcheck_timeout_s: float = 10.0
+    linkcheck_timeout_s: float = 5.0
     linkcheck_max_bytes: int = 1_048_576
 
     gotenberg_url: str = "http://gotenberg:3000"
@@ -302,7 +302,7 @@ def load_settings() -> Settings:
         resources_min_per_unit=int(_env("RESOURCES_MIN_PER_UNIT", "3")),
         resources_max_per_unit=int(_env("RESOURCES_MAX_PER_UNIT", "6")),
         resources_max_video_minutes=int(_env("RESOURCES_MAX_VIDEO_MINUTES", "60")),
-        linkcheck_timeout_s=float(_env("LINKCHECK_TIMEOUT_S", "10")),
+        linkcheck_timeout_s=float(_env("LINKCHECK_TIMEOUT_S", "5")),
         linkcheck_max_bytes=int(_env("LINKCHECK_MAX_BYTES", "1048576")),
         gotenberg_url=_env("GOTENBERG_URL", "http://gotenberg:3000"),
         gotenberg_username=_env("GOTENBERG_USERNAME"),

@@ -45,6 +45,12 @@ Every module has the same approval flow: faculty edit, HoD approves, and no one 
   refresh job, `YOUTUBE_API_KEY` and open question #40 are gone; units no longer need a
   video. Manual video links and NPTEL catalogue rows still work; every link is still
   checked by the SSRF-guarded checker.
+- **Live run on TST103 C (2 Dec):** all 10 steps passed in the browser, every AI step on
+  gemini-3.5-flash-lite (screenshots: `C:\Users\jalag\Downloads\coded_live_run\`). Polished
+  after it: resource search runs sources side by side and checks links in parallel (8 at
+  once, 2 per host, 5 s timeout, a host skipped after 2 timeouts), target under 60 s; the
+  course-file checklist no longer shows "(not required yet)" on done sections; admins can
+  **Close** a stopped job (status `cancelled`, history kept).
 
 ## What runs on free tiers today
 - Gemini free key: a chain of 3.6-flash, 3.8-flash and two Flash-Lite models, synthetic data only.

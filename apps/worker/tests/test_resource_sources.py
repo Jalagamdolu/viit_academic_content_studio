@@ -169,3 +169,29 @@ def test_live_sources_smoke() -> None:
         results = search(client, "binary search tree", 3)
         assert results, client.source
         assert all(r.url.startswith("https://") for r in results)
+
+
+def test_one_429_is_retried_after_retry_after_then_a_second_429_fails() -> None:
+    calls: list[httpx.Request] = []
+    answers = [httpx.Response(429, headers={"retry-after": "0"})]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if answers:
+            return answers.pop(0)
+        return httpx.Response(200, content=fixture("wikipedia_search.json"))
+
+    client = WikipediaClient(user_agent=UA, interval_s=0, transport=httpx.MockTransport(handler))
+    assert search(client)[0].title == "AVL tree" and len(calls) == 2  # retried once, fine
+
+    calls.clear()
+
+    def busy(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(429, headers={"retry-after": "0"})
+
+    always = httpx.MockTransport(busy)
+    client = WikipediaClient(user_agent=UA, interval_s=0, transport=always)
+    with pytest.raises(SourceError, match="429"):
+        search(client)
+    assert len(calls) == 2  # one retry only

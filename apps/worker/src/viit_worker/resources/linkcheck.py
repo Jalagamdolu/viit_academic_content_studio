@@ -21,8 +21,9 @@ import asyncio
 import ipaddress
 import socket
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
+from typing import Protocol
 from urllib.robotparser import RobotFileParser
 
 import httpx
@@ -112,9 +113,10 @@ class _UnresolvableError(Exception):
 
 
 class HostThrottle:
-    """At most one request per `interval_s` per host (politeness)."""
+    """At most one request per `interval_s` per host (politeness; LinkCheckRun also caps
+    concurrent requests per host)."""
 
-    def __init__(self, interval_s: float = 1.0) -> None:
+    def __init__(self, interval_s: float = 0.25) -> None:
         self._interval = interval_s
         self._next: dict[str, float] = {}
         self._lock = asyncio.Lock()
@@ -135,7 +137,7 @@ class LinkChecker:
         user_agent: str,
         resolver: Resolver = system_resolver,
         transport: httpx.AsyncBaseTransport | None = None,
-        timeout_s: float = 10.0,
+        timeout_s: float = 5.0,
         max_bytes: int = 1_048_576,
         throttle: HostThrottle | None = None,
         check_robots: bool = True,
@@ -218,11 +220,11 @@ class LinkChecker:
         parser = self._robots[origin]
         return parser is None or parser.can_fetch(self._ua, str(url))
 
-    async def check(self, raw_url: str) -> LinkResult:
+    async def check(self, raw_url: str, *, retry: bool = True) -> LinkResult:
         """Check once; a network-level failure (DNS, connect, timeout: no HTTP status) is
-        retried once right away before the link is marked unreachable."""
+        retried once right away (unless retry=False) before the link is marked unreachable."""
         result = await self._check_once(raw_url)
-        if result.status == LinkStatus.UNREACHABLE and result.http_status is None:
+        if retry and is_network_failure(result):
             log.info("linkcheck.retry", reason=result.reason)
             result = await self._check_once(raw_url)
         return result
@@ -303,6 +305,69 @@ class LinkChecker:
                     checked_at=now,
                 )
         raise AssertionError("unreachable")  # pragma: no cover
+
+
+def is_network_failure(result: LinkResult) -> bool:
+    return result.status == LinkStatus.UNREACHABLE and result.http_status is None
+
+
+class SupportsCheck(Protocol):
+    async def check(self, raw_url: str, *, retry: bool = True) -> LinkResult: ...
+
+
+class LinkCheckRun:
+    """The link checks of one run (a search, a re-check): at most `concurrency` at once and
+    `per_host` per host; a host that timed out `host_max_timeouts` times is skipped for the
+    rest of the run (its links are reported unreachable without another request)."""
+
+    def __init__(
+        self,
+        checker: SupportsCheck,
+        *,
+        concurrency: int = 8,
+        per_host: int = 2,
+        host_max_timeouts: int = 2,
+    ) -> None:
+        self._checker = checker
+        self._all = asyncio.Semaphore(concurrency)
+        self._per_host = per_host
+        self._host_max_timeouts = host_max_timeouts
+        self._hosts: dict[str, asyncio.Semaphore] = {}
+        self._timeouts: dict[str, int] = {}
+
+    def _skipped(self, host: str) -> bool:
+        return self._timeouts.get(host, 0) >= self._host_max_timeouts
+
+    async def check(self, raw_url: str) -> LinkResult:
+        try:
+            host = (httpx.URL(raw_url).host or "").lower()
+        except (httpx.InvalidURL, ValueError):
+            host = ""
+        sem = self._hosts.setdefault(host, asyncio.Semaphore(self._per_host))
+        async with sem, self._all:  # wait for the host first, so idle hosts are not starved
+            result = await self._once(raw_url, host)
+            if is_network_failure(result) and not self._skipped(host):
+                log.info("linkcheck.retry", reason=result.reason)  # one retry, right away
+                result = await self._once(raw_url, host)
+        return result
+
+    async def _once(self, raw_url: str, host: str) -> LinkResult:
+        if self._skipped(host):
+            return LinkResult(
+                status=LinkStatus.UNREACHABLE,
+                reason=f"host skipped after {self._host_max_timeouts} timeouts",
+                checked_at=datetime.now(UTC),
+            )
+        result = await self._checker.check(raw_url, retry=False)
+        if result.reason == "timeout" and result.http_status is None:
+            self._timeouts[host] = self._timeouts.get(host, 0) + 1
+            if self._skipped(host):
+                log.info("linkcheck.host_skipped", host=host)
+        return result
+
+    async def check_many(self, urls: Sequence[str]) -> list[LinkResult]:
+        """Check all URLs concurrently (within the limits); results in the same order."""
+        return list(await asyncio.gather(*(self.check(u) for u in urls)))
 
 
 def user_agent(contact: str) -> str:

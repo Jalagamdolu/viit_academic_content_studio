@@ -29,7 +29,9 @@ npx supabase stop
 ## Jobs: watch, resume, cancel
 - **Admin -> Jobs** lists jobs the AI service stopped (`needs_attention`: busy, or every
   model in the chain out of daily quota). **Resume** requeues the same job; it continues
-  from its checkpoint and reuses AI answers it already paid for.
+  from its checkpoint and reuses AI answers it already paid for. **Close** marks a stopped
+  job that nobody will resume as `cancelled` (status only: error code, times, checkpoint and
+  the audit trail are kept; audit action `job.close`).
 - Daily quotas reset at **midnight US Pacific (13:30 IST, 12:30 IST in US summer time)**.
   Resuming earlier just parks the job again (no calls are sent to used-up models).
 - What happened, by job: `ops.workflow_executions` (status, error code, result ids/counts);

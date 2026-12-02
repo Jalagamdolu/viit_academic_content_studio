@@ -5,6 +5,8 @@
   (LLM_QUOTA_EXHAUSTED, LLM_UNAVAILABLE) are requeued as the SAME Procrastinate job, so a
   LangGraph run continues from its checkpoint. The admin sees ids, status and course code
   only (app.resumable_jobs), never the job's content.
+- POST /jobs/{id}/close: admin only (same RESUME permission: managing a stopped job). Marks a
+  stopped job 'cancelled' (status change only; error code, times and checkpoint are kept).
 """
 
 from __future__ import annotations
@@ -74,6 +76,23 @@ async def resume_job(job_id: UUID, ctx: Ctx) -> ResumeResult:
         details={"queue_job_id": row["queue_job_id"]},
     )
     return ResumeResult(job_id=job_id, status="queued")
+
+
+@router.post("/{job_id}/close", response_model=ResumeResult)
+async def close_job(job_id: UUID, ctx: Ctx) -> ResumeResult:
+    authorize(ctx.user, Action.RESUME, Resource(Kind.JOB, id=job_id))
+    try:
+        async with ctx.conn.transaction():  # savepoint: a refused close changes nothing
+            await fetch_one(ctx.conn, "select app.close_job(%s)", (job_id,))
+    except pg_errors.InvalidParameterValue as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Only jobs stopped by the AI service can be closed.",
+        ) from exc
+    except pg_errors.ForeignKeyViolation as exc:
+        raise not_found() from exc
+    await audit(ctx, "job.close", entity_type="workflow_execution", entity_id=job_id, details={})
+    return ResumeResult(job_id=job_id, status="cancelled")
 
 
 @router.get("/{job_id}", response_model=JobOut)

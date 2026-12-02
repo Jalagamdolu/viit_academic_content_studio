@@ -33,6 +33,10 @@ export function AdminJobsPage() {
     mutationFn: (id: string) => apiSend<{ job_id: string }>('POST', `/jobs/${id}/resume`),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ['jobs', 'resumable'] }),
   })
+  const close = useMutation({
+    mutationFn: (id: string) => apiSend<{ job_id: string }>('POST', `/jobs/${id}/close`),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ['jobs', 'resumable'] }),
+  })
 
   if (jobs.error) return <ErrorNotice error={jobs.error} />
   if (!jobs.data) return <p className="text-sm text-muted-foreground">Loading…</p>
@@ -43,10 +47,12 @@ export function AdminJobsPage() {
         <h1 className="text-xl font-semibold">Stopped jobs</h1>
         <p className="text-sm text-muted-foreground">
           Jobs stopped by the AI service. Resume one once the quota has reset or the service is back.
-          It continues from where it stopped, without repeating finished work.
+          It continues from where it stopped, without repeating finished work. Close one that is
+          no longer needed: it leaves this list and its history is kept.
         </p>
       </div>
       {resume.error && <ErrorNotice error={resume.error} />}
+      {close.error && <ErrorNotice error={close.error} />}
       {jobs.data.length === 0 ? (
         <p className="text-sm">No stopped jobs.</p>
       ) : (
@@ -74,13 +80,21 @@ export function AdminJobsPage() {
                   <Badge variant="warning">{REASONS[j.error_code ?? ''] ?? j.error_code}</Badge>
                 </td>
                 <td>{j.ended_at ? new Date(j.ended_at).toLocaleString() : '—'}</td>
-                <td className="text-right">
+                <td className="space-x-2 whitespace-nowrap text-right">
                   <Button
                     size="sm"
-                    disabled={resume.isPending}
+                    disabled={resume.isPending || close.isPending}
                     onClick={() => resume.mutate(j.execution_id)}
                   >
                     Resume
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={resume.isPending || close.isPending}
+                    onClick={() => close.mutate(j.execution_id)}
+                  >
+                    Close
                   </Button>
                 </td>
               </tr>

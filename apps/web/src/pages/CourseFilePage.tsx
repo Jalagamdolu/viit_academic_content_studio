@@ -32,7 +32,7 @@ function fixLink(key: string, view: CourseFileView): string | null {
   }
 }
 
-function Checklist({ report, view }: { report: Completeness; view: CourseFileView }) {
+export function Checklist({ report, view }: { report: Completeness; view: CourseFileView }) {
   return (
     <ul className="space-y-1 text-sm">
       {report.sections.map((s) => {
@@ -41,7 +41,7 @@ function Checklist({ report, view }: { report: Completeness; view: CourseFileVie
           <li key={s.key} className="flex flex-wrap items-center gap-2">
             <Badge variant={STATE_BADGE[s.state]}>{s.state}</Badge>
             <span className="font-medium">{s.title}</span>
-            {!s.required && <span className="text-xs text-muted-foreground">(not required yet)</span>}
+            {!s.required && s.state !== 'done' && <span className="text-xs text-muted-foreground">(not required yet)</span>}
             <span className="text-muted-foreground">{s.reason}</span>
             {link && (
               <Link className="underline" to={link}>

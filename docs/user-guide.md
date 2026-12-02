@@ -72,6 +72,7 @@ resumes it; it continues where it stopped.
   upload is checked; only a version that passes can be activated. Old versions stay for
   documents already produced.
 - **Jobs**: jobs stopped by the AI service (busy or out of daily quota) are listed. **Resume**
-  once the quota resets (midnight US Pacific, 13:30 IST) or the service is back.
+  once the quota resets (midnight US Pacific, 13:30 IST) or the service is back, or **Close**
+  one that is no longer needed (it leaves the list; its history is kept).
 - You cannot read question papers. Operations (start, stop, backups, models) are in
   `docs/runbook.md`.

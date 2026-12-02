@@ -125,7 +125,7 @@ class FakeChecker:
     def __init__(self) -> None:
         self.checked: list[str] = []
 
-    async def check(self, url: str) -> LinkResult:
+    async def check(self, url: str, *, retry: bool = True) -> LinkResult:
         self.checked.append(url)
         if "169.254" in url:
             return LinkResult(status=LinkStatus.BLOCKED, reason="non-public")

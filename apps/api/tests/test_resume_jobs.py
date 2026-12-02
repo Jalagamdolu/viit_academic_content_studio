@@ -140,3 +140,46 @@ def test_unknown_job_is_404(db_client: TestClient) -> None:
         "/jobs/00000000-0000-4000-8000-000000000000/resume", headers=headers_for("admin_1")
     )
     assert r.status_code == 404
+
+
+def test_admin_closes_a_stopped_job_keeping_its_history(
+    db_client: TestClient,
+    cleanup_queue: None,
+    as_user: Callable[[str, str], list[tuple[Any, ...]]],
+) -> None:
+    ex = suggest_job(db_client)
+    job_id = park(ex, "LLM_QUOTA_EXHAUSTED")
+    for user in ("faculty_a", "hod_cse", "iqac_1"):
+        assert call(db_client, user, "POST", f"/jobs/{ex}/close").status_code == 403
+    r = call(db_client, "admin_1", "POST", f"/jobs/{ex}/close")
+    assert r.status_code == 200 and r.json()["status"] == "cancelled"
+    assert worker_sql(
+        "select status, error_code, ended_at is not null from ops.workflow_executions "
+        "where id = %s",
+        ex,
+    ) == [("cancelled", "LLM_QUOTA_EXHAUSTED", True)]  # status change only
+    assert worker_sql(
+        "select status::text from procrastinate.procrastinate_jobs where id = %s", job_id
+    ) == [("succeeded",)]  # queue row untouched
+    assert [
+        j
+        for j in call(db_client, "admin_1", "GET", "/jobs/resumable").json()
+        if j["execution_id"] == ex
+    ] == []
+    assert as_user(
+        "admin_1",
+        f"select count(*) from ops.audit_log where action = 'job.close' and entity_id = '{ex}'",
+    ) == [(1,)]
+    # closed: it can be neither closed again nor resumed
+    assert call(db_client, "admin_1", "POST", f"/jobs/{ex}/close").status_code == 409
+    assert call(db_client, "admin_1", "POST", f"/jobs/{ex}/resume").status_code == 409
+
+
+def test_other_failures_cannot_be_closed(db_client: TestClient, cleanup_queue: None) -> None:
+    ex = suggest_job(db_client)
+    park(ex, "INVALID_RESPONSE")
+    assert call(db_client, "admin_1", "POST", f"/jobs/{ex}/close").status_code == 409
+    r = db_client.post(
+        "/jobs/00000000-0000-4000-8000-000000000000/close", headers=headers_for("admin_1")
+    )
+    assert r.status_code == 404
