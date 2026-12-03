@@ -52,7 +52,7 @@ Every module has the same approval flow: faculty edit, HoD approves, and no one 
   course-file checklist no longer shows "(not required yet)" on done sections; admins can
   **Close** a stopped job (status `cancelled`, history kept).
 
-- **Streamlit demo (3 Dec):** a public, access-code demo of all four modules for Streamlit
+- **Streamlit demo (3 Dec):** a public demo (no access code) of all four modules for Streamlit
   Community Cloud (`apps/streamlit_demo/`, deploy steps in `docs/streamlit-deploy.md`). Same
   rules and prompts, synthetic data, 10 AI calls per session / 100 a day, stored sample
   answers when the quota is out.

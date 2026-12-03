@@ -10,7 +10,6 @@ browser session only.
 
 from __future__ import annotations
 
-import hmac
 import os
 from datetime import UTC, datetime
 from typing import Any
@@ -23,7 +22,6 @@ from viit_schemas.llm.lecture_material import LectureMaterialV1
 from viit_schemas.syllabus import CourseOutcomeIn, SyllabusContent, TopicIn, UnitIn
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
-MAX_CODE_TRIES = 5
 
 st.set_page_config(
     page_title="VIIT content studio demo", page_icon=":material/school:", layout="wide"
@@ -61,8 +59,6 @@ def secret(name: str) -> str:
 
 
 ss = st.session_state
-ss.setdefault("unlocked", False)
-ss.setdefault("code_tries", 0)
 ss.setdefault("items", {k: c.Item() for k in c.ITEMS})
 ss.setdefault("audit", [])
 ss.setdefault("calls", [])
@@ -252,39 +248,22 @@ def ai_buttons(key: str, label: str, calls: int, *, sample: bool = True) -> tupl
     return ai, smp
 
 
-# ---------------------------------------------------------------- sidebar: gate and role
+# ---------------------------------------------------------------- sidebar: role and limits
 with st.sidebar:
     st.header("VIIT content studio", anchor=False)
     st.caption("Public demo · synthetic data · nothing is saved")
-    if not ss["unlocked"]:
-        expected = secret("DEMO_ACCESS_CODE")
-        with st.form("gate"):
-            code = st.text_input("Access code", type="password")
-            go = st.form_submit_button("Enter", type="primary")
-        if go:
-            ss["code_tries"] += 1
-            if not expected:
-                st.error("The demo owner has not set DEMO_ACCESS_CODE.")
-            elif ss["code_tries"] > MAX_CODE_TRIES:
-                st.error("Too many tries. Reload the page later.")
-            elif hmac.compare_digest(code.encode(), expected.encode()):
-                ss["unlocked"] = True
-                st.rerun()
-            else:
-                st.error("Wrong access code.")
-    else:
-        st.segmented_control(
-            "Role", c.ROLES, key="role", default="Faculty", required=True,
-            help="Switch roles to act as faculty, HoD or IQAC.",
-        )  # fmt: skip
-        st.caption(f"Signed in as **{c.USERS[role()]}** (demo user)")
-        st.metric("AI calls this session", f"{ss['budget']['used']} / {c.SESSION_AI_LIMIT}")
-        st.metric("AI calls today (all visitors)", f"{daily_budget().used()} / {c.DAILY_AI_LIMIT}")
-        st.caption(f"Model: {secret('GEMINI_MODEL') or DEFAULT_MODEL}")
-        if st.button("Reset the demo", icon=":material/restart_alt:"):
-            for k in ("items", "audit", "calls"):
-                ss.pop(k, None)
-            st.rerun()
+    st.segmented_control(
+        "Role", c.ROLES, key="role", default="Faculty", required=True,
+        help="Switch roles to act as faculty, HoD or IQAC.",
+    )  # fmt: skip
+    st.caption(f"Signed in as **{c.USERS[role()]}** (demo user)")
+    st.metric("AI calls this session", f"{ss['budget']['used']} / {c.SESSION_AI_LIMIT}")
+    st.metric("AI calls today (all visitors)", f"{daily_budget().used()} / {c.DAILY_AI_LIMIT}")
+    st.caption(f"Model: {secret('GEMINI_MODEL') or DEFAULT_MODEL}")
+    if st.button("Reset the demo", icon=":material/restart_alt:"):
+        for k in ("items", "audit", "calls"):
+            ss.pop(k, None)
+        st.rerun()
 
 st.warning("Demo with synthetic data — don't upload real documents.", icon=":material/science:")
 st.title("Academic content and course file studio", anchor=False)
@@ -292,9 +271,6 @@ st.caption(
     "AI drafts, code checks, people decide. Course TST101 (synthetic). "
     "Every number (hours, sessions, marks, averages, coverage) is computed in Python."
 )
-if not ss["unlocked"]:
-    st.info("Enter the access code in the sidebar to start.", icon=":material/key:")
-    st.stop()
 
 tabs = st.tabs(
     ["Syllabus", "CO–PO", "Lesson plan", "Question paper", "Lecture + quiz", "Resources",  # noqa: RUF001

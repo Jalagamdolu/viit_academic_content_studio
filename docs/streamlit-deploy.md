@@ -18,7 +18,8 @@ lives in the visitor's browser session and is gone when the tab closes.
 - **Roles** (sidebar): Faculty edits and submits; HoD approves or requests changes (comment
   required) and cannot draft; IQAC sees approved/confirmed syllabus, CO–PO, lesson plan and
   resources only, never question papers or lecture material. No self-approval.
-- **Limits:** access code first; 10 AI calls per session and 100 per day for the whole app
+- **Open to everyone:** no access code or sign-in; the app opens straight away.
+- **Limits:** 10 AI calls per session and 100 per day for the whole app
   (friendly message when reached); "Show sample result" replays stored model answers
   (`samples/cached.json`, recorded on gemini-3.5-flash-lite) so every tab works with no quota.
   The rules still run in code on the sample answers.
@@ -30,8 +31,8 @@ uv venv apps/streamlit_demo/.venv --python 3.12
 $env:VIRTUAL_ENV = "apps/streamlit_demo/.venv"; uv pip install -r apps/streamlit_demo/requirements.txt pytest
 Copy-Item apps/streamlit_demo/.streamlit/secrets.toml.example apps/streamlit_demo/.streamlit/secrets.toml
 ```
-Edit `apps/streamlit_demo/.streamlit/secrets.toml` (gitignored) and set `DEMO_ACCESS_CODE`.
-The Gemini key can stay out of that file: set it for the shell only.
+No secret is required. The Gemini key can stay out of `secrets.toml` (gitignored): set it for
+the shell only.
 ```powershell
 cd apps/streamlit_demo
 .venv/Scripts/streamlit run app.py
@@ -52,8 +53,8 @@ apps/streamlit_demo/.venv/Scripts/python apps/streamlit_demo/build_samples.py
 
 ## Deploy (exact clicks)
 Before you start: a Google AI Studio API key for the demo (free tier is fine for synthetic
-data; a separate key from production is best, so its quota and any leak stay apart) and an
-access code you will share with the people who should see the demo.
+data; a separate key from production is best, so its quota and any leak stay apart). The app
+is open to anyone with the link; the 10-per-session and 100-per-day limits cap the key's use.
 
 1. Open https://share.streamlit.io and click **Continue with GitHub**. Sign in as the GitHub
    account that owns `Jalagamdolu/viit_academic_content_studio` and click **Authorize**.
@@ -67,20 +68,19 @@ access code you will share with the people who should see the demo.
      `https://viit-content-studio-demo.streamlit.app`).
 4. Click **Advanced settings**:
    - **Python version:** `3.12`
-   - **Secrets:** paste, with your own values:
+   - **Secrets:** paste, with your own key:
      ```toml
      GEMINI_API_KEY = "your-demo-gemini-key"
-     DEMO_ACCESS_CODE = "a-long-code-you-share"
      ```
-     (optional third line `GEMINI_MODEL = "gemini-3.5-flash-lite"`)
+     (optional second line `GEMINI_MODEL = "gemini-3.5-flash-lite"`)
    - Click **Save**.
 5. Click **Deploy**. The first build installs `apps/streamlit_demo/requirements.txt` (the
    file next to the main file is used before the repo root's `uv.lock`) and takes 2-4 minutes.
-6. Open the app URL, enter the access code in the sidebar, and run the check below.
+6. Open the app URL (it opens directly) and run the check below.
 
 ### Check after deploy (2 minutes)
-1. Banner "Demo with synthetic data — don't upload real documents" is visible; nothing shows
-   before the access code.
+1. Banner "Demo with synthetic data — don't upload real documents" is visible and the tabs open
+   straight away, with no access code.
 2. Syllabus -> **Show sample result** -> **Confirm and lock**.
 3. CO–PO -> **Suggest with AI**: the counter shows 1 / 10 (proves the key works).
 4. Question paper -> **Show sample result**; switch role to **IQAC**: "visible to Faculty and
@@ -89,12 +89,13 @@ access code you will share with the people who should see the demo.
 ### Later changes
 - Push to `main`: the app redeploys by itself.
 - Change secrets: app menu (**⋮**) -> **Settings** -> **Secrets** -> edit -> **Save** (restarts).
-- Rotate the access code there too. If the key leaks, delete it in Google AI Studio and paste
+- If the key leaks, delete it in Google AI Studio and paste
   a new one.
 - Stop the demo: **⋮** -> **Delete app** (the repo is untouched).
 
 ## Limits and differences from the full app
-- No sign-in: one shared access code; roles are a switch, not accounts.
+- No sign-in and no access code: anyone with the link can use it; roles are a switch, not
+  accounts. Without a Gemini key the AI buttons say so and the sample results still work.
 - Retrieval is keyword overlap, not embeddings; resources come from Wikipedia only.
 - The 100/day counter is per app process (it resets if Community Cloud restarts the app).
 - Word files use plain python-docx layouts, not the VIIT templates (TODO(VIIT) #1).

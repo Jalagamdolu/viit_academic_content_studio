@@ -12,49 +12,31 @@ pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
-CODE = "test-code"
 
 
 def start() -> AppTest:
-    at = AppTest.from_file(APP, default_timeout=60)
-    at.secrets["DEMO_ACCESS_CODE"] = CODE
-    return at.run()
-
-
-def unlock(at: AppTest) -> AppTest:
-    at.text_input[0].set_value(CODE)
-    at.button[0].click()
-    return at.run()
+    return AppTest.from_file(APP, default_timeout=60).run()  # no secrets at all
 
 
 def texts(at: AppTest) -> str:
     return " ".join(str(e.value) for e in [*at.info, *at.warning, *at.error, *at.success])
 
 
-def test_access_code_is_required() -> None:
+def test_opens_directly_without_any_secret() -> None:
     at = start()
     assert not at.exception
-    assert "Enter the access code" in texts(at)
-    assert not at.tabs  # nothing behind the gate
-    at.text_input[0].set_value("wrong")
-    at.button[0].click()
-    at.run()
-    assert "Wrong access code" in texts(at)
-    assert not at.tabs
-
-
-def test_banner_and_tabs_after_unlock() -> None:
-    at = unlock(start())
-    assert not at.exception
+    assert not at.error  # no complaint about missing secrets
+    assert not at.text_input  # no access-code field
     assert "Demo with synthetic data" in texts(at)
     assert [t.label for t in at.tabs] == [
         "Syllabus", "CO–PO", "Lesson plan", "Question paper", "Lecture + quiz",
         "Resources", "Audit log",
     ]  # fmt: skip
+    assert at.segmented_control(key="role").value == "Faculty"
 
 
 def test_full_flow_roles_and_approvals() -> None:
-    at = unlock(start())
+    at = start()
     at.button(key="sample_syllabus").click().run()
     assert not at.exception
     at.button(key="submit_syllabus").click().run()
