@@ -1,0 +1,237 @@
+{
+ "note": "Synthetic demo data only. Not VIIT's real calendar, blueprint, POs or question bank.",
+ "course_code": "TST101",
+ "calendar": {
+  "name": "Synthetic calendar 2026-27 Sem 3",
+  "start": "2027-01-04",
+  "end": "2027-05-08",
+  "last_instruction": "2027-04-24",
+  "holidays": [
+   "2027-01-14",
+   "2027-01-26",
+   "2027-03-22",
+   "2027-04-14"
+  ],
+  "exams": [
+   [
+    "2027-02-22",
+    "2027-02-27"
+   ],
+   [
+    "2027-04-26",
+    "2027-05-08"
+   ]
+  ],
+  "periods": {
+   "weekday": 7,
+   "saturday": 4
+  }
+ },
+ "timetable": [
+  {
+   "weekday": 1,
+   "start_period": 2,
+   "periods": 1,
+   "kind": "theory"
+  },
+  {
+   "weekday": 2,
+   "start_period": 3,
+   "periods": 1,
+   "kind": "theory"
+  },
+  {
+   "weekday": 3,
+   "start_period": 1,
+   "periods": 1,
+   "kind": "theory"
+  },
+  {
+   "weekday": 5,
+   "start_period": 4,
+   "periods": 1,
+   "kind": "theory"
+  },
+  {
+   "weekday": 4,
+   "start_period": 5,
+   "periods": 3,
+   "kind": "lab"
+  }
+ ],
+ "outcomes": [
+  {
+   "code": "PO1",
+   "statement": "Synthetic PO: apply knowledge of computing fundamentals."
+  },
+  {
+   "code": "PO2",
+   "statement": "Synthetic PO: analyse problems and identify requirements."
+  },
+  {
+   "code": "PO3",
+   "statement": "Synthetic PO: design solutions and components."
+  },
+  {
+   "code": "PO4",
+   "statement": "Synthetic PO: investigate using experiments and data."
+  },
+  {
+   "code": "PO5",
+   "statement": "Synthetic PO: use modern tools appropriately."
+  },
+  {
+   "code": "PO6",
+   "statement": "Synthetic PO: communicate effectively in teams."
+  },
+  {
+   "code": "PSO1",
+   "statement": "Synthetic PSO: build efficient software systems."
+  },
+  {
+   "code": "PSO2",
+   "statement": "Synthetic PSO: apply data structures to real problems."
+  }
+ ],
+ "blueprint": {
+  "name": "Synthetic mid-term (placeholder; TODO(VIIT) #2)",
+  "spec": {
+   "parts": [
+    {
+     "name": "Part A",
+     "count": 4,
+     "marks_each": 2,
+     "bloom_levels": [
+      "L1",
+      "L2"
+     ],
+     "instructions": "Answer all questions."
+    },
+    {
+     "name": "Part B",
+     "count": 2,
+     "marks_each": 6,
+     "bloom_levels": [
+      "L3",
+      "L4"
+     ],
+     "instructions": "Answer all questions."
+    }
+   ],
+   "duration_minutes": 60,
+   "min_higher_order_share": 0.5,
+   "require_all_cos": true,
+   "require_all_units": true
+  }
+ },
+ "question_bank": [
+  {
+   "unit_number": 1,
+   "co_code": "CO1",
+   "bloom_level": "L1",
+   "marks": 2,
+   "text": "Define the time complexity of an algorithm."
+  },
+  {
+   "unit_number": 1,
+   "co_code": "CO1",
+   "bloom_level": "L2",
+   "marks": 2,
+   "text": "Explain why binary search needs a sorted array."
+  },
+  {
+   "unit_number": 1,
+   "co_code": "CO1",
+   "bloom_level": "L3",
+   "marks": 6,
+   "text": "Apply binary search to a given sorted list and show each step."
+  },
+  {
+   "unit_number": 1,
+   "co_code": "CO1",
+   "bloom_level": "L4",
+   "marks": 6,
+   "text": "Compare linear search and binary search on large inputs."
+  },
+  {
+   "unit_number": 2,
+   "co_code": "CO2",
+   "bloom_level": "L1",
+   "marks": 2,
+   "text": "What is a singly linked list?"
+  },
+  {
+   "unit_number": 2,
+   "co_code": "CO2",
+   "bloom_level": "L2",
+   "marks": 2,
+   "text": "Describe how a node is inserted at the head of a linked list."
+  },
+  {
+   "unit_number": 2,
+   "co_code": "CO2",
+   "bloom_level": "L3",
+   "marks": 6,
+   "text": "Implement deletion of a given key from a singly linked list."
+  },
+  {
+   "unit_number": 2,
+   "co_code": "CO2",
+   "bloom_level": "L4",
+   "marks": 6,
+   "text": "Analyse when a linked list is preferable to an array."
+  },
+  {
+   "unit_number": 3,
+   "co_code": "CO3",
+   "bloom_level": "L1",
+   "marks": 2,
+   "text": "List the operations of a stack."
+  },
+  {
+   "unit_number": 3,
+   "co_code": "CO3",
+   "bloom_level": "L3",
+   "marks": 6,
+   "text": "Use a stack to check balanced parentheses in an expression."
+  },
+  {
+   "unit_number": 4,
+   "co_code": "CO4",
+   "bloom_level": "L2",
+   "marks": 2,
+   "text": "Explain the height of a binary tree."
+  },
+  {
+   "unit_number": 4,
+   "co_code": "CO4",
+   "bloom_level": "L4",
+   "marks": 6,
+   "text": "Analyse the effect of insertion order on a binary search tree."
+  },
+  {
+   "unit_number": 5,
+   "co_code": "CO5",
+   "bloom_level": "L2",
+   "marks": 2,
+   "text": "Explain what a hash collision is."
+  },
+  {
+   "unit_number": 5,
+   "co_code": "CO5",
+   "bloom_level": "L3",
+   "marks": 6,
+   "text": "Apply linear probing to insert a given set of keys."
+  }
+ ],
+ "methods": [
+  "Lecture",
+  "Lecture with board work",
+  "Discussion",
+  "Demonstration",
+  "Problem solving",
+  "Flipped classroom",
+  "Quiz",
+  "Revision"
+ ]
+}

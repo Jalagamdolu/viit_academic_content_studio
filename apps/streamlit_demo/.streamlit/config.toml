@@ -1,0 +1,6 @@
+[server]
+# Synthetic PDFs only; the app also refuses files over 2 MB or 40 pages.
+maxUploadSize = 2
+
+[browser]
+gatherUsageStats = false

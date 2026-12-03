@@ -37,3 +37,6 @@ out/
 
 # Local Drive stand-in (DRIVE_BACKEND=local)
 var/
+
+# Streamlit demo: local secrets never go in git
+**/.streamlit/secrets.toml

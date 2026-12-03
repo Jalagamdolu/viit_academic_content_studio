@@ -1,0 +1,2523 @@
+{
+ "syllabus_extraction/v1": {
+  "syllabus": {
+   "course_code": "TST101",
+   "course_title": "Data Structures (Synthetic)",
+   "total_hours": 45.0,
+   "units": [
+    {
+     "number": 1,
+     "title": "Arrays and Complexity",
+     "hours": 9.0,
+     "topics": [
+      {
+       "title": "Asymptotic notation",
+       "hours": 3.0
+      },
+      {
+       "title": "Array operations",
+       "hours": 3.0
+      },
+      {
+       "title": "Searching",
+       "hours": 3.0
+      }
+     ]
+    },
+    {
+     "number": 2,
+     "title": "Linked Lists",
+     "hours": 9.0,
+     "topics": [
+      {
+       "title": "Singly linked lists",
+       "hours": 3.0
+      },
+      {
+       "title": "Doubly linked lists",
+       "hours": 3.0
+      },
+      {
+       "title": "Circular lists",
+       "hours": 3.0
+      }
+     ]
+    },
+    {
+     "number": 3,
+     "title": "Stacks and Queues",
+     "hours": 9.0,
+     "topics": [
+      {
+       "title": "Stack operations",
+       "hours": 3.0
+      },
+      {
+       "title": "Expression evaluation",
+       "hours": 3.0
+      },
+      {
+       "title": "Queues",
+       "hours": 3.0
+      }
+     ]
+    },
+    {
+     "number": 4,
+     "title": "Trees",
+     "hours": 9.0,
+     "topics": [
+      {
+       "title": "Binary trees",
+       "hours": 3.0
+      },
+      {
+       "title": "Binary search trees",
+       "hours": 3.0
+      },
+      {
+       "title": "Tree traversals",
+       "hours": 3.0
+      }
+     ]
+    },
+    {
+     "number": 5,
+     "title": "Graphs and Hashing",
+     "hours": 9.0,
+     "topics": [
+      {
+       "title": "Graph representations",
+       "hours": 3.0
+      },
+      {
+       "title": "BFS and DFS",
+       "hours": 3.0
+      },
+      {
+       "title": "Hash tables",
+       "hours": 3.0
+      }
+     ]
+    }
+   ],
+   "course_outcomes": [
+    {
+     "code": "CO1",
+     "statement": "Analyse the time complexity of simple algorithms."
+    },
+    {
+     "code": "CO2",
+     "statement": "Implement list-based data structures."
+    },
+    {
+     "code": "CO3",
+     "statement": "Apply stacks and queues to solve problems."
+    },
+    {
+     "code": "CO4",
+     "statement": "Build and traverse tree structures."
+    },
+    {
+     "code": "CO5",
+     "statement": "Choose graph and hashing techniques for a task."
+    }
+   ],
+   "textbooks": [
+    "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+   ],
+   "references": [
+    "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+   ]
+  }
+ },
+ "co_po_suggestion/v1": {
+  "matrix": {
+   "mappings": [
+    {
+     "co_code": "CO1",
+     "outcome_code": "PO1",
+     "level": 3,
+     "justification": "Analysing time complexity directly applies computing fundamentals."
+    },
+    {
+     "co_code": "CO1",
+     "outcome_code": "PO2",
+     "level": 3,
+     "justification": "Analysing algorithms addresses problem analysis requirements."
+    },
+    {
+     "co_code": "CO1",
+     "outcome_code": "PO3",
+     "level": 1,
+     "justification": "Algorithm analysis has a slight connection to designing solutions."
+    },
+    {
+     "co_code": "CO1",
+     "outcome_code": "PO4",
+     "level": 2,
+     "justification": "Analysing complexity relates to investigating algorithm data."
+    },
+    {
+     "co_code": "CO1",
+     "outcome_code": "PO5",
+     "level": 1,
+     "justification": "Little direct connection to modern tools."
+    },
+    {
+     "co_code": "CO1",
+     "outcome_code": "PO6",
+     "level": 0,
+     "justification": "No mention of teamwork or communication."
+    },
+    {
+     "co_code": "CO1",
+     "outcome_code": "PSO1",
+     "level": 2,
+     "justification": "Complexity analysis contributes to building efficient software."
+    },
+    {
+     "co_code": "CO1",
+     "outcome_code": "PSO2",
+     "level": 1,
+     "justification": "Indirectly relates to applying data structures."
+    },
+    {
+     "co_code": "CO2",
+     "outcome_code": "PO1",
+     "level": 2,
+     "justification": "Implementing data structures supports computing knowledge."
+    },
+    {
+     "co_code": "CO2",
+     "outcome_code": "PO2",
+     "level": 2,
+     "justification": "Implementation requires identifying structural requirements."
+    },
+    {
+     "co_code": "CO2",
+     "outcome_code": "PO3",
+     "level": 3,
+     "justification": "Implementing data structures directly supports designing solutions."
+    },
+    {
+     "co_code": "CO2",
+     "outcome_code": "PO4",
+     "level": 1,
+     "justification": "Slight relation to empirical investigation."
+    },
+    {
+     "co_code": "CO2",
+     "outcome_code": "PO5",
+     "level": 2,
+     "justification": "Implementation uses modern programming tools."
+    },
+    {
+     "co_code": "CO2",
+     "outcome_code": "PO6",
+     "level": 0,
+     "justification": "No link to teamwork."
+    },
+    {
+     "co_code": "CO2",
+     "outcome_code": "PSO1",
+     "level": 3,
+     "justification": "List-based data structures are core for efficient software."
+    },
+    {
+     "co_code": "CO2",
+     "outcome_code": "PSO2",
+     "level": 3,
+     "justification": "Directly applies list-based data structures."
+    },
+    {
+     "co_code": "CO3",
+     "outcome_code": "PO1",
+     "level": 2,
+     "justification": "Applying stacks and queues uses computing fundamentals."
+    },
+    {
+     "co_code": "CO3",
+     "outcome_code": "PO2",
+     "level": 2,
+     "justification": "Solving problems with stacks and queues aids problem analysis."
+    },
+    {
+     "co_code": "CO3",
+     "outcome_code": "PO3",
+     "level": 3,
+     "justification": "Using stacks and queues directly supports solution design."
+    },
+    {
+     "co_code": "CO3",
+     "outcome_code": "PO4",
+     "level": 1,
+     "justification": "Slight link to experimental problem solving."
+    },
+    {
+     "co_code": "CO3",
+     "outcome_code": "PO5",
+     "level": 2,
+     "justification": "Using tools helps apply stacks and queues."
+    },
+    {
+     "co_code": "CO3",
+     "outcome_code": "PO6",
+     "level": 0,
+     "justification": "No mention of team communication."
+    },
+    {
+     "co_code": "CO3",
+     "outcome_code": "PSO1",
+     "level": 2,
+     "justification": "Stacks and queues help build efficient software."
+    },
+    {
+     "co_code": "CO3",
+     "outcome_code": "PSO2",
+     "level": 3,
+     "justification": "Directly applies data structures to solve problems."
+    },
+    {
+     "co_code": "CO4",
+     "outcome_code": "PO1",
+     "level": 2,
+     "justification": "Tree structures rely on computing fundamentals."
+    },
+    {
+     "co_code": "CO4",
+     "outcome_code": "PO2",
+     "level": 2,
+     "justification": "Building and traversing trees involves requirement analysis."
+    },
+    {
+     "co_code": "CO4",
+     "outcome_code": "PO3",
+     "level": 3,
+     "justification": "Building tree structures directly supports component design."
+    },
+    {
+     "co_code": "CO4",
+     "outcome_code": "PO4",
+     "level": 1,
+     "justification": "Slight connection to data investigation."
+    },
+    {
+     "co_code": "CO4",
+     "outcome_code": "PO5",
+     "level": 2,
+     "justification": "Tree traversal utilizes modern tools."
+    },
+    {
+     "co_code": "CO4",
+     "outcome_code": "PO6",
+     "level": 0,
+     "justification": "No link to teamwork."
+    },
+    {
+     "co_code": "CO4",
+     "outcome_code": "PSO1",
+     "level": 3,
+     "justification": "Trees are fundamental for building efficient software systems."
+    },
+    {
+     "co_code": "CO4",
+     "outcome_code": "PSO2",
+     "level": 3,
+     "justification": "Directly applies tree data structures to problems."
+    },
+    {
+     "co_code": "CO5",
+     "outcome_code": "PO1",
+     "level": 2,
+     "justification": "Graph and hashing techniques require computing knowledge."
+    },
+    {
+     "co_code": "CO5",
+     "outcome_code": "PO2",
+     "level": 3,
+     "justification": "Choosing techniques directly involves analyzing task requirements."
+    },
+    {
+     "co_code": "CO5",
+     "outcome_code": "PO3",
+     "level": 3,
+     "justification": "Choosing appropriate techniques supports solution design."
+    },
+    {
+     "co_code": "CO5",
+     "outcome_code": "PO4",
+     "level": 2,
+     "justification": "Technique selection relates to data-driven investigation."
+    },
+    {
+     "co_code": "CO5",
+     "outcome_code": "PO5",
+     "level": 2,
+     "justification": "Hashing and graphs utilize modern computational tools."
+    },
+    {
+     "co_code": "CO5",
+     "outcome_code": "PO6",
+     "level": 0,
+     "justification": "No mention of team communication."
+    },
+    {
+     "co_code": "CO5",
+     "outcome_code": "PSO1",
+     "level": 3,
+     "justification": "Hashing and graphs are crucial for efficient software systems."
+    },
+    {
+     "co_code": "CO5",
+     "outcome_code": "PSO2",
+     "level": 3,
+     "justification": "Directly applies graph and hashing data structures."
+    }
+   ]
+  }
+ },
+ "lesson_plan_unit/v1": {
+  "unit-0": {
+   "sessions": [
+    {
+     "session_no": 1,
+     "objective": "Understand the foundational concepts of asymptotic notation.",
+     "method": "Lecture with board work",
+     "activity": "The instructor introduces Big-O notation and explains the mathematical basis of growth rates using graphical examples on the board.",
+     "co_codes": [
+      "CO1"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 2,
+     "objective": "Analyze the best, average, and worst-case complexities of algorithms.",
+     "method": "Lecture",
+     "activity": "Students examine different algorithmic scenarios to determine performance bounds.",
+     "co_codes": [
+      "CO1"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 3,
+     "objective": "Compare Omega and Theta notations with Big-O through rigorous proofs.",
+     "method": "Problem solving",
+     "activity": "Students work in small groups to solve asymptotic boundary problems.",
+     "co_codes": [
+      "CO1"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 4,
+     "objective": "Implement basic array structures and handle memory allocation.",
+     "method": "Demonstration",
+     "activity": "The instructor codes an array implementation from scratch, highlighting contiguous memory storage.",
+     "co_codes": [
+      "CO2"
+     ],
+     "references": [
+      "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+     ]
+    },
+    {
+     "session_no": 5,
+     "objective": "Perform insertion and deletion operations in static and dynamic arrays.",
+     "method": "Problem solving",
+     "activity": "Students write functions to insert and delete elements at specific indices while managing capacity.",
+     "co_codes": [
+      "CO2"
+     ],
+     "references": [
+      "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+     ]
+    },
+    {
+     "session_no": 6,
+     "objective": "Evaluate the amortized time complexity of dynamic array resizing.",
+     "method": "Lecture with board work",
+     "activity": "The instructor derives the amortized cost of expanding an array using aggregate analysis.",
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 7,
+     "objective": "Implement and analyze linear search algorithms.",
+     "method": "Lecture",
+     "activity": "The instructor presents linear search implementation and discusses its time complexity.",
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 8,
+     "objective": "Implement and analyze binary search on sorted arrays.",
+     "method": "Problem solving",
+     "activity": "Students write and test iterative and recursive implementations of binary search.",
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 9,
+     "objective": "Compare search algorithms and determine optimal use cases.",
+     "method": "Discussion",
+     "activity": "The class debates the trade-offs between linear and binary searching given different data distributions.",
+     "co_codes": [
+      "CO1"
+     ],
+     "references": []
+    },
+    {
+     "session_no": 10,
+     "objective": "Review asymptotic notations and array operations through practice problems.",
+     "method": "Revision",
+     "activity": "Students review key concepts of asymptotic growth and complete practice exercises.",
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 11,
+     "objective": "Reinforce searching techniques and algorithmic complexity analysis.",
+     "method": "Quiz",
+     "activity": "Students take a short quiz covering array manipulation and search algorithms.",
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "references": []
+    },
+    {
+     "session_no": 12,
+     "objective": "Synthesize all unit topics in preparation for assessments.",
+     "method": "Revision",
+     "activity": "The instructor leads a comprehensive Q and A session covering all aspects of Unit 1.",
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "references": []
+    }
+   ]
+  },
+  "unit-1": {
+   "sessions": [
+    {
+     "session_no": 13,
+     "objective": "To understand the fundamental concepts and memory representation of singly linked lists.",
+     "method": "Lecture with board work",
+     "activity": "The instructor draws node structures and memory addresses on the board, explaining pointers and how singly linked lists differ from arrays.",
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 14,
+     "objective": "To implement insertion and deletion operations at the beginning and end of a singly linked list.",
+     "method": "Problem solving",
+     "activity": "Students write pseudocode for inserting and deleting nodes in a singly linked list and trace edge cases like empty lists.",
+     "co_codes": [
+      "CO2"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020.",
+      "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+     ]
+    },
+    {
+     "session_no": 15,
+     "objective": "To write algorithms for traversing and searching elements within a singly linked list.",
+     "method": "Demonstration",
+     "activity": "The instructor demonstrates live coding of a search algorithm and explains the linear time complexity involved.",
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "references": [
+      "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+     ]
+    },
+    {
+     "session_no": 16,
+     "objective": "To introduce the architecture and advantages of doubly linked lists.",
+     "method": "Lecture",
+     "activity": "The instructor explains the dual-pointer structure containing both next and previous references for bidirectional traversal.",
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 17,
+     "objective": "To implement node insertion at arbitrary positions in a doubly linked list.",
+     "method": "Problem solving",
+     "activity": "Students work in pairs to handle pointer updates correctly when inserting a new node between two existing nodes.",
+     "co_codes": [
+      "CO2"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020.",
+      "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+     ]
+    },
+    {
+     "session_no": 18,
+     "objective": "To implement node deletion and memory management for doubly linked lists.",
+     "method": "Lecture with board work",
+     "activity": "The instructor traces deletion scenarios on the board, highlighting how to handle head and tail removals safely.",
+     "co_codes": [
+      "CO2"
+     ],
+     "references": [
+      "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+     ]
+    },
+    {
+     "session_no": 19,
+     "objective": "To understand the structure and application of circular linked lists.",
+     "method": "Lecture",
+     "activity": "The instructor presents circular singly and doubly linked lists, emphasizing how the tail pointer connects back to the head.",
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 20,
+     "objective": "To write code for inserting and deleting elements in circular linked lists.",
+     "method": "Demonstration",
+     "activity": "The instructor codes a circular queue implementation using a circular linked list to demonstrate practical utility.",
+     "co_codes": [
+      "CO2",
+      "CO3"
+     ],
+     "references": [
+      "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+     ]
+    },
+    {
+     "session_no": 21,
+     "objective": "To analyze algorithmic efficiency and solve complex manipulation tasks using circular lists.",
+     "method": "Problem solving",
+     "activity": "Students solve algorithmic puzzles involving circular traversal, such as the Josephus problem.",
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020.",
+      "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+     ]
+    },
+    {
+     "session_no": 22,
+     "objective": "To review core concepts of singly and doubly linked lists through targeted exercises.",
+     "method": "Revision",
+     "activity": "The instructor leads a comprehensive review session addressing common student questions about pointer manipulations.",
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 23,
+     "objective": "To assess understanding of linked list implementations via a formative quiz.",
+     "method": "Quiz",
+     "activity": "Students complete a short written and coding quiz covering singly, doubly, and circular linked lists, followed by a discussion of the answers.",
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "references": []
+    },
+    {
+     "session_no": 24,
+     "objective": "To synthesize unit concepts and resolve remaining doubts before moving to subsequent units.",
+     "method": "Discussion",
+     "activity": "An open floor discussion is held where students present their doubts and analyze alternative solutions to linked list problems.",
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "references": [
+      "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+     ]
+    }
+   ]
+  },
+  "unit-2": {
+   "sessions": [
+    {
+     "session_no": 25,
+     "objective": "To understand the fundamental operations of stacks including push, pop, and peek.",
+     "method": "Lecture with board work",
+     "activity": "The instructor demonstrates how stack operations manipulate data in a last-in, first-out manner using visual diagrams on the board.",
+     "co_codes": [
+      "CO2",
+      "CO3"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 26,
+     "objective": "To implement stack operations using array and linked list representations.",
+     "method": "Demonstration",
+     "activity": "The instructor writes code on the screen to implement stack push and pop routines, explaining underflow and overflow conditions.",
+     "co_codes": [
+      "CO2",
+      "CO3"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 27,
+     "objective": "To analyze the time complexity of various stack operations.",
+     "method": "Problem solving",
+     "activity": "Students solve algorithmic challenges that require tracking time complexities of stack methods.",
+     "co_codes": [
+      "CO1",
+      "CO3"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 28,
+     "objective": "To convert infix mathematical expressions into postfix and prefix notations using stacks.",
+     "method": "Lecture with board work",
+     "activity": "The instructor steps through the operator precedence rules and guides students through manual expression conversions on the board.",
+     "co_codes": [
+      "CO3"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 29,
+     "objective": "To evaluate postfix expressions using a stack data structure.",
+     "method": "Problem solving",
+     "activity": "Students work in pairs to trace and compute the numerical results of postfix expressions using stack simulation tables.",
+     "co_codes": [
+      "CO1",
+      "CO3"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 30,
+     "objective": "To apply algorithm parsing techniques for expression evaluation in programming tasks.",
+     "method": "Demonstration",
+     "activity": "The instructor codes a complete algorithm that evaluates nested arithmetic expressions using stacks.",
+     "co_codes": [
+      "CO2",
+      "CO3"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 31,
+     "objective": "To understand the basic concepts and operations of first-in, first-out queues.",
+     "method": "Lecture",
+     "activity": "The instructor introduces queue principles, enqueue and dequeue operations, and real-world application scenarios.",
+     "co_codes": [
+      "CO2",
+      "CO3"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 32,
+     "objective": "To implement linear and circular queues using arrays.",
+     "method": "Demonstration",
+     "activity": "The instructor writes code to implement circular queues, highlighting how front and rear pointers wrap around the array.",
+     "co_codes": [
+      "CO2",
+      "CO3"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 33,
+     "objective": "To implement priority queues and analyze their operational efficiency.",
+     "method": "Problem solving",
+     "activity": "Students practice writing code fragments for inserting and removing elements based on priority levels.",
+     "co_codes": [
+      "CO1",
+      "CO2",
+      "CO3"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 34,
+     "objective": "To review stack and queue concepts and resolve doubts regarding unit implementations.",
+     "method": "Revision",
+     "activity": "The instructor leads a comprehensive review session covering key implementation details of both stacks and queues.",
+     "co_codes": [
+      "CO1",
+      "CO2",
+      "CO3"
+     ],
+     "references": []
+    },
+    {
+     "session_no": 35,
+     "objective": "To test knowledge and practice problem-solving techniques for stacks, expression evaluation, and queues.",
+     "method": "Quiz",
+     "activity": "Students complete a practice quiz covering complex problems from the entire unit, followed by an immediate review of solutions.",
+     "co_codes": [
+      "CO1",
+      "CO2",
+      "CO3"
+     ],
+     "references": []
+    }
+   ]
+  },
+  "unit-3": {
+   "sessions": [
+    {
+     "session_no": 36,
+     "objective": "Define binary trees and their basic properties.",
+     "method": "Lecture",
+     "activity": "The instructor introduces the definition of binary trees, terminology like root, node, leaf, and height.",
+     "co_codes": [
+      "CO4"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 37,
+     "objective": "Implement basic binary tree nodes and links in code.",
+     "method": "Lecture with board work",
+     "activity": "The instructor draws memory layouts of binary tree nodes and writes pointer-based node definitions on the board.",
+     "co_codes": [
+      "CO4"
+     ],
+     "references": [
+      "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+     ]
+    },
+    {
+     "session_no": 38,
+     "objective": "Calculate properties of binary trees such as maximum nodes and height limits.",
+     "method": "Problem solving",
+     "activity": "Students solve math and logic exercises calculating tree heights and node counts.",
+     "co_codes": [
+      "CO1",
+      "CO4"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 39,
+     "objective": "Explain the structural property and ordering invariant of binary search trees.",
+     "method": "Lecture",
+     "activity": "The instructor presents the binary search tree property and discusses why it improves search efficiency.",
+     "co_codes": [
+      "CO4"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 40,
+     "objective": "Write algorithms for searching and inserting elements in a binary search tree.",
+     "method": "Demonstration",
+     "activity": "The instructor codes search and insert operations live, tracing how elements find their correct position.",
+     "co_codes": [
+      "CO1",
+      "CO4"
+     ],
+     "references": [
+      "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+     ]
+    },
+    {
+     "session_no": 41,
+     "objective": "Delete nodes from a binary search tree handling all structural cases.",
+     "method": "Problem solving",
+     "activity": "Students trace deletion scenarios including nodes with zero, one, or two children.",
+     "co_codes": [
+      "CO1",
+      "CO4"
+     ],
+     "references": [
+      "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+     ]
+    },
+    {
+     "session_no": 42,
+     "objective": "Describe depth-first tree traversal strategies.",
+     "method": "Lecture with board work",
+     "activity": "The instructor illustrates preorder, inorder, and postorder traversals using diagrams.",
+     "co_codes": [
+      "CO4"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 43,
+     "objective": "Implement recursive and iterative tree traversal algorithms.",
+     "method": "Problem solving",
+     "activity": "Students write traversal functions and manually trace the output sequence for given trees.",
+     "co_codes": [
+      "CO3",
+      "CO4"
+     ],
+     "references": [
+      "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+     ]
+    },
+    {
+     "session_no": 44,
+     "objective": "Apply level-order traversal using queues to visit tree nodes level by level.",
+     "method": "Demonstration",
+     "activity": "The instructor demonstrates breadth-first search on a tree using a queue data structure.",
+     "co_codes": [
+      "CO3",
+      "CO4"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 45,
+     "objective": "Review core concepts of binary trees and search trees through guided practice.",
+     "method": "Revision",
+     "activity": "The class reviews previous problem sets and clarifies doubts regarding tree implementation and properties.",
+     "co_codes": [
+      "CO1",
+      "CO4"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 46,
+     "objective": "Solve comprehensive tree problems in preparation for assessments.",
+     "method": "Quiz",
+     "activity": "Students complete a short quiz covering tree traversals, BST operations, and complexity analysis.",
+     "co_codes": [
+      "CO1",
+      "CO4"
+     ],
+     "references": [
+      "B. Writer, Practical Lists and Trees, Sample Publishers, 2019."
+     ]
+    }
+   ]
+  },
+  "unit-4": {
+   "sessions": [
+    {
+     "session_no": 47,
+     "objective": "To understand the fundamental concepts of graph data structures and their memory representations.",
+     "method": "Lecture",
+     "activity": "The instructor introduces vertices, edges, directed and undirected graphs, and the adjacency matrix representation.",
+     "co_codes": [
+      "CO5"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 48,
+     "objective": "To learn how to implement and utilize adjacency list representations for sparse graphs.",
+     "method": "Lecture with board work",
+     "activity": "The instructor draws adjacency list structures on the board and discusses storage trade-offs compared to matrices.",
+     "co_codes": [
+      "CO5"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 49,
+     "objective": "To compare and contrast different graph representation techniques for various real-world scenarios.",
+     "method": "Discussion",
+     "activity": "Students discuss memory consumption and access times for adjacency matrices versus adjacency lists under different graph densities.",
+     "co_codes": [
+      "CO1",
+      "CO5"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 50,
+     "objective": "To implement Breadth-First Search for traversing and exploring graph structures.",
+     "method": "Lecture",
+     "activity": "The instructor explains the queue-based algorithm for BFS and walks through a level-order graph traversal trace.",
+     "co_codes": [
+      "CO3",
+      "CO5"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 51,
+     "objective": "To implement Depth-First Search using recursion or an explicit stack for graph exploration.",
+     "method": "Lecture with board work",
+     "activity": "The instructor traces the recursive DFS execution path on the board and highlights discovery and finish times.",
+     "co_codes": [
+      "CO3",
+      "CO5"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 52,
+     "objective": "To solve connectivity and pathfinding problems using BFS and DFS algorithms.",
+     "method": "Problem solving",
+     "activity": "Students work in pairs to write traversal routines and solve connected component identification tasks.",
+     "co_codes": [
+      "CO3",
+      "CO5"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 53,
+     "objective": "To understand the principles of hash tables, hash functions, and direct address tables.",
+     "method": "Lecture",
+     "activity": "The instructor covers hash function design criteria, uniformity, and basic insertion and lookup operations.",
+     "co_codes": [
+      "CO1",
+      "CO5"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 54,
+     "objective": "To resolve hash collisions using chaining and open addressing techniques.",
+     "method": "Lecture with board work",
+     "activity": "The instructor demonstrates linear probing, quadratic probing, double hashing, and separate chaining on the board.",
+     "co_codes": [
+      "CO1",
+      "CO5"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 55,
+     "objective": "To analyze the time complexity of hash table operations under different collision resolution strategies.",
+     "method": "Problem solving",
+     "activity": "Students compute load factors and evaluate the performance impact of resizing and rehashing.",
+     "co_codes": [
+      "CO1",
+      "CO5"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 56,
+     "objective": "To review graph representations and traversal algorithms in preparation for assessments.",
+     "method": "Revision",
+     "activity": "The instructor leads a summary review of graphs, matrix versus list trade-offs, and BFS/DFS mechanics.",
+     "co_codes": [
+      "CO1",
+      "CO3",
+      "CO5"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    },
+    {
+     "session_no": 57,
+     "objective": "To practice hash table implementation concepts and resolve comprehensive unit doubts.",
+     "method": "Revision",
+     "activity": "Students complete practice questions covering hash functions, collision resolution, and unit-wide problem scenarios.",
+     "co_codes": [
+      "CO1",
+      "CO5"
+     ],
+     "references": [
+      "A. Author, Synthetic Data Structures, Example Press, 2nd ed., 2020."
+     ]
+    }
+   ]
+  }
+ },
+ "question_paper_slots/v2": {
+  "round-0": {
+   "questions": [
+    {
+     "slot_id": "A1",
+     "text": "Define the term time complexity in the context of algorithms."
+    },
+    {
+     "slot_id": "A2",
+     "text": "Describe the process of inserting a new node at the head of a singly linked list."
+    },
+    {
+     "slot_id": "A3",
+     "text": "List the fundamental operations supported by a standard stack data structure."
+    },
+    {
+     "slot_id": "A4",
+     "text": "Explain how the height of a binary tree is determined."
+    },
+    {
+     "slot_id": "B1",
+     "text": "Apply the Breadth-First Search algorithm starting from vertex A to the graph defined by the following edges: (A, B), (A, C), (B, D), (C, E), show the traversal order."
+    },
+    {
+     "slot_id": "B2",
+     "text": "Compare the performance of linear search and binary search for large input sizes and justify when one becomes more advantageous than the other."
+    }
+   ]
+  }
+ },
+ "question_tag/v1": {
+  "round-0": {
+   "tags": [
+    {
+     "index": 0,
+     "bloom_level": "L1",
+     "co_code": "CO1"
+    },
+    {
+     "index": 1,
+     "bloom_level": "L2",
+     "co_code": "CO2"
+    },
+    {
+     "index": 2,
+     "bloom_level": "L1",
+     "co_code": "CO3"
+    },
+    {
+     "index": 3,
+     "bloom_level": "L2",
+     "co_code": "CO4"
+    },
+    {
+     "index": 4,
+     "bloom_level": "L3",
+     "co_code": "CO5"
+    },
+    {
+     "index": 5,
+     "bloom_level": "L4",
+     "co_code": "CO1"
+    }
+   ]
+  }
+ },
+ "lecture_material/v1": {
+  "unit-0-0": {
+   "notes": [
+    {
+     "heading": "Introduction to Measuring Efficiency and Asymptotic Notation",
+     "body": "Time complexity counts how the number of basic steps grows with the input size n. Space complexity counts the extra memory used. We usually report the worst case using Big-O notation, which gives an upper bound and ignores constant factors.",
+     "cites": [
+      "S2"
+     ]
+    },
+    {
+     "heading": "Common Asymptotic Complexity Classes",
+     "body": "Different algorithms and operations have different growth rates. O(1) is constant time, such as accessing a[i] in an array. O(log n) is logarithmic time, seen in binary search on a sorted array. O(n) is linear time, seen in linear search and traversing a list. O(n log n) is linearithmic time, found in merge sort and heap sort. O(n^2) is quadratic time, found in bubble sort and selection sort. Finally, O(2^n) is exponential time, such as generating all subsets.",
+     "cites": [
+      "S2"
+     ]
+    },
+    {
+     "heading": "Rules of Thumb for Complexity Analysis",
+     "body": "A simple rule of thumb helps quickly estimate the complexity of code snippets: a single loop over n items is O(n); two nested loops over n items are O(n^2); and halving the problem at each step gives O(log n).",
+     "cites": [
+      "S2",
+      "S3"
+     ]
+    }
+   ],
+   "slides": [
+    {
+     "title": "Measuring Efficiency",
+     "bullets": [
+      "Time complexity: counts basic steps as input size n grows",
+      "Space complexity: counts extra memory used",
+      "Worst-case analysis is typically reported",
+      "Big-O notation provides an upper bound",
+      "Big-O notation ignores constant factors"
+     ],
+     "cites": [
+      "S2"
+     ]
+    },
+    {
+     "title": "Asymptotic Notation Examples",
+     "bullets": [
+      "O(1) Constant: Accessing a[i] in an array",
+      "O(log n) Logarithmic: Binary search on a sorted array",
+      "O(n) Linear: Linear search, traversing a list",
+      "O(n log n) Linearithmic: Merge sort, heap sort",
+      "O(n^2) Quadratic: Bubble sort, selection sort",
+      "O(2^n) Exponential: Generating all subsets"
+     ],
+     "cites": [
+      "S2"
+     ]
+    },
+    {
+     "title": "Rules of Thumb for Complexity",
+     "bullets": [
+      "Single loop over n items: O(n)",
+      "Two nested loops over n items: O(n^2)",
+      "Halving the problem each step: O(log n)"
+     ],
+     "cites": [
+      "S2",
+      "S3"
+     ]
+    }
+   ],
+   "quiz": [
+    {
+     "question": "What does time complexity count?",
+     "options": [
+      "The exact execution time in seconds",
+      "How the number of basic steps grows with the input size n",
+      "The total physical memory used by the system",
+      "The number of lines of source code"
+     ],
+     "answer_index": 1,
+     "explanation": "Time complexity counts how the number of basic steps grows with the input size n.",
+     "cites": [
+      "S2"
+     ]
+    },
+    {
+     "question": "What does Big-O notation provide?",
+     "options": [
+      "An upper bound and ignores constant factors",
+      "An exact count of CPU cycles",
+      "A lower bound including constant factors",
+      "The average memory consumption"
+     ],
+     "answer_index": 0,
+     "explanation": "Big-O notation gives an upper bound and ignores constant factors.",
+     "cites": [
+      "S2"
+     ]
+    },
+    {
+     "question": "Which asymptotic complexity corresponds to binary search on a sorted array?",
+     "options": [
+      "O(1)",
+      "O(log n)",
+      "O(n)",
+      "O(n^2)"
+     ],
+     "answer_index": 1,
+     "explanation": "Binary search on a sorted array has a logarithmic time complexity of O(log n).",
+     "cites": [
+      "S2"
+     ]
+    },
+    {
+     "question": "What is the rule of thumb time complexity for two nested loops over n items?",
+     "options": [
+      "O(1)",
+      "O(log n)",
+      "O(n)",
+      "O(n^2)"
+     ],
+     "answer_index": 3,
+     "explanation": "Two nested loops over n items are O(n^2).",
+     "cites": [
+      "S2",
+      "S3"
+     ]
+    },
+    {
+     "question": "Which of the following describes an O(n log n) algorithm?",
+     "options": [
+      "Bubble sort",
+      "Merge sort",
+      "Linear search",
+      "Generating all subsets"
+     ],
+     "answer_index": 1,
+     "explanation": "Merge sort and heap sort are examples of linearithmic time complexity, O(n log n).",
+     "cites": [
+      "S2"
+     ]
+    }
+   ]
+  },
+  "unit-0-1": {
+   "notes": [
+    {
+     "heading": "Measuring Efficiency and Asymptotic Notation",
+     "body": "Time complexity counts how the number of basic steps grows with the input size n, while space complexity counts the extra memory used. We usually report the worst case using Big-O notation, which gives an upper bound and ignores constant factors. Common notations include O(1) for constant time, O(log n) for logarithmic time, O(n) for linear time, O(n log n) for linearithmic time, O(n^2) for quadratic time, and O(2^n) for exponential time.",
+     "cites": [
+      "S2"
+     ]
+    },
+    {
+     "heading": "Rules of Thumb for Complexity",
+     "body": "Simple rules help determine the complexity of code blocks quickly. A single loop over n items is typically O(n). Two nested loops over n items result in O(n^2) complexity. Halving the problem at each step yields a logarithmic complexity of O(log n).",
+     "cites": [
+      "S2",
+      "S3"
+     ]
+    },
+    {
+     "heading": "Examples of Complexities in Algorithms",
+     "body": "Different operations and algorithms fall into various asymptotic categories. Accessing an element a[i] in an array takes O(1) constant time. Performing a binary search on a sorted array takes O(log n) logarithmic time. Linear search and list traversal take O(n) linear time. Merge sort and heap sort take O(n log n) linearithmic time. Bubble sort and selection sort take O(n^2) quadratic time. Generating all subsets takes O(2^n) exponential time.",
+     "cites": [
+      "S2"
+     ]
+    }
+   ],
+   "slides": [
+    {
+     "title": "Introduction to Measuring Efficiency",
+     "bullets": [
+      "Time complexity counts basic steps growth relative to input size n",
+      "Space complexity counts extra memory used",
+      "Worst-case performance is typically reported",
+      "Big-O notation provides an upper bound and ignores constant factors"
+     ],
+     "cites": [
+      "S2"
+     ]
+    },
+    {
+     "title": "Common Asymptotic Notations",
+     "bullets": [
+      "O(1): Constant time (e.g., accessing an array element)",
+      "O(log n): Logarithmic time (e.g., binary search)",
+      "O(n): Linear time (e.g., linear search, list traversal)",
+      "O(n log n): Linearithmic time (e.g., merge sort, heap sort)",
+      "O(n^2): Quadratic time (e.g., bubble sort, selection sort)",
+      "O(2^n): Exponential time (e.g., generating all subsets)"
+     ],
+     "cites": [
+      "S2"
+     ]
+    },
+    {
+     "title": "Rules of Thumb for Determining Complexity",
+     "bullets": [
+      "A single loop over n items is O(n)",
+      "Two nested loops over n items are O(n^2)",
+      "Halving the problem at each step results in O(log n)"
+     ],
+     "cites": [
+      "S2",
+      "S3"
+     ]
+    },
+    {
+     "title": "Summary of Asymptotic Analysis",
+     "bullets": [
+      "Asymptotic notation helps evaluate algorithm scalability",
+      "Big-O ignores constant factors and lower-order terms",
+      "Always focus on the worst-case scenario for upper bounds"
+     ],
+     "cites": [
+      "S2"
+     ]
+    }
+   ],
+   "quiz": [
+    {
+     "question": "What does time complexity count?",
+     "options": [
+      "The exact execution time in seconds",
+      "How the number of basic steps grows with the input size n",
+      "The amount of permanent disk storage used",
+      "The number of functions in the program"
+     ],
+     "answer_index": 1,
+     "explanation": "Time complexity counts how the number of basic steps grows with the input size n.",
+     "cites": [
+      "S2"
+     ]
+    },
+    {
+     "question": "Which notation is usually used to report the worst-case upper bound while ignoring constant factors?",
+     "options": [
+      "Big-O notation",
+      "Omega notation",
+      "Theta notation",
+      "Little-o notation"
+     ],
+     "answer_index": 0,
+     "explanation": "We usually report the worst case using Big-O notation, which gives an upper bound and ignores constant factors.",
+     "cites": [
+      "S2"
+     ]
+    },
+    {
+     "question": "What is the time complexity of a binary search on a sorted array?",
+     "options": [
+      "O(1)",
+      "O(n)",
+      "O(log n)",
+      "O(n^2)"
+     ],
+     "answer_index": 2,
+     "explanation": "Binary search on a sorted array has a logarithmic time complexity of O(log n).",
+     "cites": [
+      "S2"
+     ]
+    },
+    {
+     "question": "What is the rule of thumb for two nested loops over n items?",
+     "options": [
+      "O(1)",
+      "O(n)",
+      "O(n log n)",
+      "O(n^2)"
+     ],
+     "answer_index": 3,
+     "explanation": "The rule of thumb states that two nested loops over n items are O(n^2).",
+     "cites": [
+      "S2"
+     ]
+    },
+    {
+     "question": "Which of the following sorting algorithms has a quadratic time complexity of O(n^2)?",
+     "options": [
+      "Merge sort",
+      "Heap sort",
+      "Bubble sort",
+      "Binary search"
+     ],
+     "answer_index": 2,
+     "explanation": "Bubble sort and selection sort are examples of algorithms with O(n^2) quadratic time complexity.",
+     "cites": [
+      "S2"
+     ]
+    }
+   ]
+  }
+ },
+ "candidates": {
+  "unit-0": [
+   {
+    "source": "wikipedia",
+    "external_id": "405944",
+    "url": "https://en.wikipedia.org/wiki/Time_complexity",
+    "type": "article",
+    "title": "Time complexity",
+    "description": "the time complexity is the computational complexity that describes the amount of computer time it takes to run an algorithm. Time complexity is commonly",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Arrays and Complexity"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "1303494",
+    "url": "https://en.wikipedia.org/wiki/Suffix_array",
+    "type": "article",
+    "title": "Suffix array",
+    "description": "suffix arrays (ESAs) are suffix arrays with additional tables that reproduce the full functionality of suffix trees preserving the same time and memory",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Arrays and Complexity"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "28442",
+    "url": "https://en.wikipedia.org/wiki/Sorting_algorithm",
+    "type": "article",
+    "title": "Sorting algorithm",
+    "description": "not only arrays , as it only requires sequential access, not random access. When sorting arrays , it has additional O(n) space complexity , and involves",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Arrays and Complexity"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "3268249",
+    "url": "https://en.wikipedia.org/wiki/Quicksort",
+    "type": "article",
+    "title": "Quicksort",
+    "description": "divide- and -conquer algorithm. It works by selecting a &quot;pivot&quot; element from the array and partitioning the other elements into two sub- arrays , according",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Arrays and Complexity"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "95154",
+    "url": "https://en.wikipedia.org/wiki/Associative_array",
+    "type": "article",
+    "title": "Associative array",
+    "description": "support associative arrays . Content-addressable memory is a form of direct hardware-level support for associative arrays . Associative arrays have many applications",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Arrays and Complexity"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "44578",
+    "url": "https://en.wikipedia.org/wiki/Big_O_notation",
+    "type": "article",
+    "title": "Big O notation",
+    "description": "big O notation characterizes functions according to their growth rates as the variable becomes large: different functions with the same asymptotic growth",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Asymptotic notation"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "641995",
+    "url": "https://en.wikipedia.org/wiki/Asymptotic_analysis",
+    "type": "article",
+    "title": "Asymptotic analysis",
+    "description": "magnitude of functions in asymptotic analysis. The function f(z) is said to be of order g(z) as z tends to L, written with big-O notation as either f(z)=O(g(z)) (z→L)",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Asymptotic notation"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "15374087",
+    "url": "https://en.wikipedia.org/wiki/Asymptotic_computational_complexity",
+    "type": "article",
+    "title": "Asymptotic computational complexity",
+    "description": "associated with the use of the big O notation . With respect to computational resources, asymptotic time complexity and asymptotic space complexity of computational",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Asymptotic notation"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "2811119",
+    "url": "https://en.wikipedia.org/wiki/L-notation",
+    "type": "article",
+    "title": "L-notation",
+    "description": "L- notation is an asymptotic notation analogous to big-O notation , denoted as L n [ α , c ] {\\displaystyle L_{n}[\\alpha ,c]} for a bound variable n {\\displaystyle",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Asymptotic notation"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "23692",
+    "url": "https://en.wikipedia.org/wiki/Prime_number_theorem",
+    "type": "article",
+    "title": "Prime number theorem",
+    "description": "known as the asymptotic law of distribution of prime numbers. Using asymptotic notation this result can be restated as π(x)∼xlogx. This notation (and the",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Asymptotic notation"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "13941999",
+    "url": "https://en.wikipedia.org/wiki/Comparison_of_programming_languages_%28array%29",
+    "type": "article",
+    "title": "Comparison of programming languages (array)",
+    "description": "have native support for vectorized operations on arrays . For example, to perform an element by element sum of two arrays , a and b to produce a third c, it",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Array operations"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "2052",
+    "url": "https://en.wikipedia.org/wiki/Array_%28data_structure%29",
+    "type": "article",
+    "title": "Array (data structure)",
+    "description": "one-dimensional array of words, whose indices are their addresses. Processors, especially vector processors, are often optimized for array operations . Arrays are",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Array operations"
+   }
+  ],
+  "unit-1": [
+   {
+    "source": "wikipedia",
+    "external_id": "18167",
+    "url": "https://en.wikipedia.org/wiki/Linked_list",
+    "type": "article",
+    "title": "Linked list",
+    "description": "One of LISP&#039;s major data structures is the linked list. By the early 1960s, the utility of both linked lists and languages which use these structures as",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Linked Lists"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "193763",
+    "url": "https://en.wikipedia.org/wiki/List_of_lists_of_lists",
+    "type": "article",
+    "title": "List of lists of lists",
+    "description": "articles that are lists of other list articles. Each of the pages linked here is an index to multiple lists on a topic. List of lists of lists – this article",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Linked Lists"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "36258669",
+    "url": "https://en.wikipedia.org/wiki/Lists_of_deaths_by_year",
+    "type": "article",
+    "title": "Lists of deaths by year",
+    "description": "added to their respective month (e.g., Deaths in December 2026) and then linked below. January February March April May June July August September October",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Linked Lists"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "4731859",
+    "url": "https://en.wikipedia.org/wiki/Doubly_linked_list",
+    "type": "article",
+    "title": "Doubly linked list",
+    "description": "linked list is a linked data structure that consists of a set of sequentially linked records called nodes. Each node contains three fields: two link fields",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Linked Lists"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "41319",
+    "url": "https://en.wikipedia.org/wiki/Link",
+    "type": "article",
+    "title": "Link",
+    "description": "Look up Link , link , linked , linking , or links in Wiktionary, the free dictionary. Link or Links may refer to: Link , West Virginia, an unincorporated community",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Linked Lists"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "2066241",
+    "url": "https://en.wikipedia.org/wiki/Parent_pointer_tree",
+    "type": "article",
+    "title": "Parent pointer tree",
+    "description": "disjoint-set data structures. The structure can be regarded as a set of singly linked lists that share part of their structure, in particular, their tails. From",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Singly linked lists"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "206195",
+    "url": "https://en.wikipedia.org/wiki/CAR_and_CDR",
+    "type": "article",
+    "title": "CAR and CDR",
+    "description": "(cons x y)) evaluates to y. When cons cells are used to implement singly linked lists (rather than trees and other more complicated structures), the car",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Singly linked lists"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "44512807",
+    "url": "https://en.wikipedia.org/wiki/Non-blocking_linked_list",
+    "type": "article",
+    "title": "Non-blocking linked list",
+    "description": "Fetch-and-add Load- link /store-conditional Several strategies for implementing non-blocking lists have been suggested. ( Singly ) linked lists are fundamental",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Singly linked lists"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "291683",
+    "url": "https://en.wikipedia.org/wiki/XOR_linked_list",
+    "type": "article",
+    "title": "XOR linked list",
+    "description": "of the bitwise XOR operation to decrease storage requirements for doubly linked lists by storing the composition of both addresses in one field. While",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Doubly linked lists"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "8904",
+    "url": "https://en.wikipedia.org/wiki/Double-ended_queue",
+    "type": "article",
+    "title": "Double-ended queue",
+    "description": "packages Ada.Containers.Vectors and Ada.Containers. Doubly _ Linked _ Lists , for the dynamic array and linked list implementations, respectively. C++&#039;s Standard",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Doubly linked lists"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "12745973",
+    "url": "https://en.wikipedia.org/wiki/Doubly_linked_face_list",
+    "type": "article",
+    "title": "Doubly linked face list",
+    "description": "mathematics, a doubly linked face list (DLFL) is an efficient data structure for storing 2-manifold mesh data. The structure stores linked lists for a 3D mesh&#039;s",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Doubly linked lists"
+   }
+  ],
+  "unit-2": [
+   {
+    "source": "wikipedia",
+    "external_id": "273993",
+    "url": "https://en.wikipedia.org/wiki/Stack_%28abstract_data_type%29",
+    "type": "article",
+    "title": "Stack (abstract data type)",
+    "description": "related to Stack data structures. Wikibooks has a book on the topic of: Data Structures/ Stacks and Queues Stack Machines - the new wave Bounding stack depth",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Stacks and Queues"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "8904",
+    "url": "https://en.wikipedia.org/wiki/Double-ended_queue",
+    "type": "article",
+    "title": "Double-ended queue",
+    "description": ": hull.pop() hull.append(v) return hull Stacks and queues can be seen as a particular kinds of priority queues , with the priority determined by the order",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Stacks and Queues"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "37875328",
+    "url": "https://en.wikipedia.org/wiki/Peek_%28data_type_operation%29",
+    "type": "article",
+    "title": "Peek (data type operation)",
+    "description": "abstract data types, specifically sequential collections such as stacks and queues , which returns the value of the top (&quot;front&quot;) of the collection without",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Stacks and Queues"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "25265",
+    "url": "https://en.wikipedia.org/wiki/Queue_%28abstract_data_type%29",
+    "type": "article",
+    "title": "Queue (abstract data type)",
+    "description": "E. Black. &quot;Bounded queue &quot;. Dictionary of Algorithms and Data Structures. NIST. Knuth, Donald (1997). &quot;§2.2.1: Stacks , Queues , and Dequeues&quot;. The Art of",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Stacks and Queues"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "24485",
+    "url": "https://en.wikipedia.org/wiki/Priority_queue",
+    "type": "article",
+    "title": "Priority queue",
+    "description": "with an element to the new value k. Stacks and queues can be implemented as particular kinds of priority queues , with the priority determined by the",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Stacks and Queues"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "26513",
+    "url": "https://en.wikipedia.org/wiki/Reverse_Polish_notation",
+    "type": "article",
+    "title": "Reverse Polish notation",
+    "description": "removed from the stack when taken off. The advantage of reverse Polish notation is that it removes the need for order of operations and parentheses that",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Stack operations"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "510078",
+    "url": "https://en.wikipedia.org/wiki/Stack_machine",
+    "type": "article",
+    "title": "Stack machine",
+    "description": "from the stack , and results placed in the stack . The stack easily holds more than two inputs or more than one result, so a rich set of operations can be",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Stack operations"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "1718846",
+    "url": "https://en.wikipedia.org/wiki/Operation_Stack",
+    "type": "article",
+    "title": "Operation Stack",
+    "description": "Operation Stack was a procedure used by Kent Police and the Port of Dover in England to park (or &quot; stack &quot;) lorries on the M20 motorway in Kent when services",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Stack operations"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "9098591",
+    "url": "https://en.wikipedia.org/wiki/Stack_register",
+    "type": "article",
+    "title": "Stack register",
+    "description": "A stack register, also known as a stack pointer, is a computer central processor register whose purpose is to keep track of a call stack . On an accumulator-based",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Stack operations"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "609125",
+    "url": "https://en.wikipedia.org/wiki/Expression_%28mathematics%29",
+    "type": "article",
+    "title": "Expression (mathematics)",
+    "description": "inputs, of the function, and assigning the output to be the evaluation of the resulting expression . For example, x↦x2+1 and f(x)=x2+1 define the function that",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Expression evaluation"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "704018",
+    "url": "https://en.wikipedia.org/wiki/Short-circuit_evaluation",
+    "type": "article",
+    "title": "Short-circuit evaluation",
+    "description": "Short-circuit evaluation , minimal evaluation , or McCarthy evaluation (after John McCarthy) is the semantics of some Boolean operators in some programming",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Expression evaluation"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "2977119",
+    "url": "https://en.wikipedia.org/wiki/Evaluation_strategy",
+    "type": "article",
+    "title": "Evaluation strategy",
+    "description": "In a programming language, an evaluation strategy is a set of rules for evaluating expressions . The term is often used to refer to the more specific notion",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Expression evaluation"
+   }
+  ],
+  "unit-3": [
+   {
+    "source": "wikipedia",
+    "external_id": "18955875",
+    "url": "https://en.wikipedia.org/wiki/Tree",
+    "type": "article",
+    "title": "Tree",
+    "description": "majority of tree species are angiosperms or hardwoods; of the rest, many are gymnosperms or softwoods. Trees tend to be long-lived, some trees reaching several",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Trees"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "189650",
+    "url": "https://en.wikipedia.org/wiki/Screaming_Trees",
+    "type": "article",
+    "title": "Screaming Trees",
+    "description": "1988, Screaming Trees collaborated with the indie pop band Beat Happening on the EP Beat Happening/Screaming Trees . Screaming Trees &#039; next album, Invisible",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Trees"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "149326",
+    "url": "https://en.wikipedia.org/wiki/Phylogenetic_tree",
+    "type": "article",
+    "title": "Phylogenetic tree",
+    "description": "be directly observed. Trees are useful in fields of biology such as bioinformatics, systematics, and phylogenetics. Unrooted trees illustrate only the relatedness",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Trees"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "7770",
+    "url": "https://en.wikipedia.org/wiki/Christmas_tree",
+    "type": "article",
+    "title": "Christmas tree",
+    "description": "Christmas tree in their sanctuaries. Some cities and institutions in the United States have renamed public “Christmas trees ” as “holiday trees ” or similar",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Trees"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "3543969",
+    "url": "https://en.wikipedia.org/wiki/Bare_Trees",
+    "type": "article",
+    "title": "Bare Trees",
+    "description": "retrospective review, AllMusic called Bare Trees &quot;the &quot;first consistently strong album Fleetwood Mac ever recorded&quot;. Bare Trees debuted at number 175 on US Billboard",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Trees"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "4321",
+    "url": "https://en.wikipedia.org/wiki/Binary_tree",
+    "type": "article",
+    "title": "Binary tree",
+    "description": "a k-ary tree where k = 2. A recursive definition using set theory is that a binary tree is a triple (L, S, R), where L and R are binary trees or the empty",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Binary trees"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "4320",
+    "url": "https://en.wikipedia.org/wiki/Binary_search_tree",
+    "type": "article",
+    "title": "Binary search tree",
+    "description": "introduced to confine the tree height, such as AVL trees , Treaps, and red–black trees . A binary search tree is a rooted binary tree in which nodes are arranged",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Binary trees"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "73613",
+    "url": "https://en.wikipedia.org/wiki/Binary_space_partitioning",
+    "type": "article",
+    "title": "Binary space partitioning",
+    "description": "probabilistic binary search trees are drawn. Hayder Radha&#039;s Ph.D. thesis described (natural) image representation methods using BSP trees . This includes",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Binary trees"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "30121233",
+    "url": "https://en.wikipedia.org/wiki/Binary_expression_tree",
+    "type": "article",
+    "title": "Binary expression tree",
+    "description": "expression tree can represent are algebraic and boolean. These trees can represent expressions that contain both unary and binary operators. Like any binary tree",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Binary trees"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "378310",
+    "url": "https://en.wikipedia.org/wiki/Self-balancing_binary_search_tree",
+    "type": "article",
+    "title": "Self-balancing binary search tree",
+    "description": "In computer science, a self-balancing binary search tree (BST) is any node-based binary search tree that automatically keeps its height (maximal number",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Binary trees"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "4266",
+    "url": "https://en.wikipedia.org/wiki/Binary_search",
+    "type": "article",
+    "title": "Binary search",
+    "description": "In computer science, binary search , also known as half-interval search , logarithmic search , or binary chop, is a search algorithm that finds the position",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Binary search trees"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "42382810",
+    "url": "https://en.wikipedia.org/wiki/Optimal_binary_search_tree",
+    "type": "article",
+    "title": "Optimal binary search tree",
+    "description": "science, an optimal binary search tree , or optimal BST, sometimes called a weight-balanced binary tree , is a binary search tree which provides the smallest",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Binary search trees"
+   }
+  ],
+  "unit-4": [
+   {
+    "source": "wikipedia",
+    "external_id": "4015872",
+    "url": "https://en.wikipedia.org/wiki/Cuckoo_hashing",
+    "type": "article",
+    "title": "Cuckoo hashing",
+    "description": "into a cuckoo hashing table may push an older key to a different location in the table. Cuckoo hashing was first described by Rasmus Pagh and Flemming Friche",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Graphs and Hashing"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "177318",
+    "url": "https://en.wikipedia.org/wiki/List_of_data_structures",
+    "type": "article",
+    "title": "List of data structures",
+    "description": "Distributed hash table Double hashing Dynamic perfect hash table Hash array mapped trie Hash list Hash table Hash tree Hash trie Koorde Prefix hash tree Rolling",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Graphs and Hashing"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "192141",
+    "url": "https://en.wikipedia.org/wiki/Distributed_hash_table",
+    "type": "article",
+    "title": "Distributed hash table",
+    "description": "and simultaneously to solve the distributed hash table problem. Both consistent hashing and rendezvous hashing have the essential property that removal or",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Graphs and Hashing"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "58552803",
+    "url": "https://en.wikipedia.org/wiki/Supersingular_isogeny_graph",
+    "type": "article",
+    "title": "Supersingular isogeny graph",
+    "description": "mathematics, the supersingular isogeny graphs are a class of expander graphs that arise in computational number theory and have been applied in elliptic-curve",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Graphs and Hashing"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "2497388",
+    "url": "https://en.wikipedia.org/wiki/Merkle_tree",
+    "type": "article",
+    "title": "Merkle tree",
+    "description": "the above picture hash 0 is the result of hashing the concatenation of hash 0-0 and hash 0-1. That is, hash 0 = hash ( hash 0-0 + hash 0-1 ) where &quot;+&quot; denotes",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Graphs and Hashing"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "68162942",
+    "url": "https://en.wikipedia.org/wiki/Graph_neural_network",
+    "type": "article",
+    "title": "Graph neural network",
+    "description": "the nodes in the input reorders the corresponding node representations in the same way. For graph -level prediction tasks, GNNs typically use a permutation-invariant",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Graph representations"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "557931",
+    "url": "https://en.wikipedia.org/wiki/Graph_%28abstract_data_type%29",
+    "type": "article",
+    "title": "Graph (abstract data type)",
+    "description": "science, a graph is an abstract data type that is meant to implement the undirected graph and directed graph concepts from the field of graph theory within",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Graph representations"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "64418530",
+    "url": "https://en.wikipedia.org/wiki/Knowledge_graph",
+    "type": "article",
+    "title": "Knowledge graph",
+    "description": "knowledge graph is a knowledge base that uses a graph -structured data model or topology to represent and operate on data. Knowledge graphs are often used",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Graph representations"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "247577",
+    "url": "https://en.wikipedia.org/wiki/Graph_isomorphism",
+    "type": "article",
+    "title": "Graph isomorphism",
+    "description": "graph representations : graph drawings, data structures for graphs , graph labelings, etc. For example, if a graph has exactly one cycle, then all graphs in",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Graph representations"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "57932194",
+    "url": "https://en.wikipedia.org/wiki/Semantic_decomposition_%28natural_language_processing%29",
+    "type": "article",
+    "title": "Semantic decomposition (natural language processing)",
+    "description": "representation of meaning. This graph is built out of different knowledge sources like WordNet, Wiktionary, and BabelNET. The graph is created by lexical decomposition",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "Graph representations"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "5723967",
+    "url": "https://en.wikipedia.org/wiki/Deutsche_Flugsicherung",
+    "type": "article",
+    "title": "Deutsche Flugsicherung",
+    "description": "Flugsicherung [de] ( BFS ). The BFS was established in 1953 and closed in January 1993. Previously, DFS was founded as a private GmbH. DFS&#039;s running costs are",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "BFS and DFS"
+   },
+   {
+    "source": "wikipedia",
+    "external_id": "97026",
+    "url": "https://en.wikipedia.org/wiki/Breadth-first_search",
+    "type": "article",
+    "title": "Breadth-first search",
+    "description": "search ( BFS ) is an algorithm for searching a tree data structure for a node that satisfies a given property. It starts at the tree root and explores",
+    "author": "",
+    "language": "en",
+    "duration_s": null,
+    "published": null,
+    "licence": null,
+    "query": "BFS and DFS"
+   }
+  ]
+ },
+ "resource_rank/v1": {
+  "unit-0": {
+   "ranked": [
+    {
+     "index": 0,
+     "score": 0.85,
+     "co_codes": [
+      "CO1"
+     ],
+     "reason": "Provides a clear overview of time complexity and computational resources needed for algorithms."
+    },
+    {
+     "index": 5,
+     "score": 0.9,
+     "co_codes": [
+      "CO1"
+     ],
+     "reason": "Directly explains big O notation and growth rates essential for asymptotic analysis."
+    },
+    {
+     "index": 6,
+     "score": 0.85,
+     "co_codes": [
+      "CO1"
+     ],
+     "reason": "Covers fundamental concepts of asymptotic analysis and function magnitudes."
+    },
+    {
+     "index": 7,
+     "score": 0.9,
+     "co_codes": [
+      "CO1"
+     ],
+     "reason": "Focuses on asymptotic time and space computational complexity using big O notation."
+    },
+    {
+     "index": 11,
+     "score": 0.9,
+     "co_codes": [
+      "CO2"
+     ],
+     "reason": "Explains fundamental array data structures and hardware optimizations for array operations."
+    }
+   ]
+  },
+  "unit-1": {
+   "ranked": [
+    {
+     "index": 0,
+     "score": 0.85,
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "reason": "Provides a solid conceptual overview of singly and doubly linked lists suitable for undergraduates."
+    },
+    {
+     "index": 3,
+     "score": 0.9,
+     "co_codes": [
+      "CO2"
+     ],
+     "reason": "Clearly explains the structure and node composition of doubly linked lists."
+    },
+    {
+     "index": 8,
+     "score": 0.75,
+     "co_codes": [
+      "CO1",
+      "CO2"
+     ],
+     "reason": "Introduces advanced memory optimization techniques for doubly linked lists using bitwise XOR."
+    },
+    {
+     "index": 9,
+     "score": 0.6,
+     "co_codes": [
+      "CO2",
+      "CO3"
+     ],
+     "reason": "Mentions linked list implementations in standard library containers relevant to data structures."
+    }
+   ]
+  },
+  "unit-2": {
+   "ranked": [
+    {
+     "index": 0,
+     "score": 0.9,
+     "co_codes": [
+      "CO3"
+     ],
+     "reason": "Provides a clear overview of stack abstract data types and stack operations."
+    },
+    {
+     "index": 1,
+     "score": 0.85,
+     "co_codes": [
+      "CO3"
+     ],
+     "reason": "Explains double-ended queues, complementing standard queue and stack concepts."
+    },
+    {
+     "index": 2,
+     "score": 0.8,
+     "co_codes": [
+      "CO3"
+     ],
+     "reason": "Covers peek operations essential for stack and queue data structures."
+    },
+    {
+     "index": 3,
+     "score": 0.9,
+     "co_codes": [
+      "CO3"
+     ],
+     "reason": "Introduces queue abstract data types and fundamental queue concepts."
+    },
+    {
+     "index": 5,
+     "score": 0.85,
+     "co_codes": [
+      "CO3"
+     ],
+     "reason": "Directly relevant to expression evaluation using stacks."
+    }
+   ]
+  },
+  "unit-3": {
+   "ranked": [
+    {
+     "index": 5,
+     "score": 0.95,
+     "co_codes": [
+      "CO4"
+     ],
+     "reason": "Provides a clear foundational explanation of binary trees and their recursive properties."
+    },
+    {
+     "index": 6,
+     "score": 0.95,
+     "co_codes": [
+      "CO4"
+     ],
+     "reason": "Accurately introduces binary search trees and node organization in computer science."
+    },
+    {
+     "index": 9,
+     "score": 0.85,
+     "co_codes": [
+      "CO4"
+     ],
+     "reason": "Explains advanced balancing concepts relevant to binary search trees."
+    },
+    {
+     "index": 11,
+     "score": 0.8,
+     "co_codes": [
+      "CO4"
+     ],
+     "reason": "Describes optimal binary search trees for minimizing search costs."
+    },
+    {
+     "index": 8,
+     "score": 0.75,
+     "co_codes": [
+      "CO4"
+     ],
+     "reason": "Covers binary expression trees which are useful applications of binary trees."
+    }
+   ]
+  },
+  "unit-4": {
+   "ranked": [
+    {
+     "index": 0,
+     "score": 0.85,
+     "co_codes": [
+      "CO1",
+      "CO5"
+     ],
+     "reason": "Explains cuckoo hashing, which is a useful technique for hash tables in this unit."
+    },
+    {
+     "index": 6,
+     "score": 0.9,
+     "co_codes": [
+      "CO5"
+     ],
+     "reason": "Provides a fundamental overview of graph representations and abstract data types."
+    },
+    {
+     "index": 11,
+     "score": 0.95,
+     "co_codes": [
+      "CO1",
+      "CO5"
+     ],
+     "reason": "Clearly covers breadth-first search algorithms required for graph traversal."
+    }
+   ]
+  }
+ },
+ "meta": {
+  "model": "gemini-3.5-flash-lite"
+ }
+}

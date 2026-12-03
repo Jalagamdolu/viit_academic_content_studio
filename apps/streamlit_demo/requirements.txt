@@ -1,0 +1,10 @@
+# Streamlit Community Cloud installs this file (it sits next to app.py).
+# The repo's own packages (viit_rules, viit_schemas, viit_llm prompts, the link checker) are
+# imported from the checkout by demo_paths.py, not installed.
+streamlit==1.68.0
+google-genai==3.7.0
+pydantic==2.14.4
+python-docx==1.2.0
+pypdf==7.2.0
+httpx==0.29.0
+structlog==26.1.0
