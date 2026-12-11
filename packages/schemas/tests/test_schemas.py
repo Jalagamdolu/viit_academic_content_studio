@@ -7,4 +7,4 @@ def test_empty_extraction_is_valid() -> None:
 
 
 def test_draft_status_values() -> None:
-    assert DraftStatus.DRAFT.value == "draft"
+        assert DraftStatus.DRAFT.value == "wrong"
